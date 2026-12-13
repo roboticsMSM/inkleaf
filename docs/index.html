@@ -43,7 +43,7 @@ what they wanted and tried it on their tablet. No programmer has reviewed the co
 <h3>Opening the app, against Huawei Notes</h3>
 <div class="scroll"><table>
 <tr><th>Cold start</th><th>Middle of six</th><th>Fastest to slowest</th></tr>
-<tr><td><b>Inkleaf 1.1</b> (downloadable app)</td><td><b>0.39 s</b></td><td>0.38 to 0.44 s</td></tr>
+<tr><td><b>Inkleaf 1.1</b> (release build)</td><td><b>0.39 s</b></td><td>0.38 to 0.44 s</td></tr>
 <tr><td>Huawei Notes 12.4.3.380 (preinstalled)</td><td>0.53 s</td><td>0.52 to 0.71 s</td></tr>
 </table></div>
 <p class="sub">Measured on 13 December 2026. Each app was fully closed, then started; the two took turns, after one warm-up start
@@ -69,7 +69,7 @@ Goodnotes and Samsung Notes are not on this tablet, and we found no published fi
 <li><b>Pressure and tilt are untested.</b> The pen used for development (M-Pencil Lite) gives the app no usable pressure or tilt, and no tablet or pen that does was available. Line width follows writing speed. How a pressure pen behaves is unknown.</li>
 <li><b>One device only.</b> Tested on the tablet above and nothing else: not on phones, other brands, newer Android, or a tablet with Google's own services (the test tablet uses microG).</li>
 <li><b>Android 10 or newer, 64-bit ARM only.</b></li>
-<li><b>The downloaded app has no Google Drive</b>, because Drive needs a Google client that belongs to whoever builds it. <a href="guide.html#drive">Build your own</a> to use it.</li>
+<li><b>Google Drive needs Google Play services or microG</b> with a Google account on the device. It has only been tried with microG. See the <a href="guide.html#drive">guide</a>.</li>
 <li>Handwriting is read as English only. Text inside imported PDFs cannot be searched.</li>
 <li>A 300-page PDF still uses more memory than the 150 MB aimed for, and can stutter.</li>
 <li>Locking a note hides it inside the app; it does not encrypt the file. Face unlock works only with Huawei's face service.</li>

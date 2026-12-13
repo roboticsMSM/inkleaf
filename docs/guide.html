@@ -14,7 +14,7 @@
 </header>
 <main>
 <h2>Install</h2>
-<ol><li>On the tablet, download <code>inkleaf-1.1.apk</code> from the <a href="https://github.com/roboticsMSM/inkleaf/releases/latest">latest release</a>.</li>
+<ol><li>On the tablet, download <code>inkleaf-1.2.apk</code> from the <a href="https://github.com/roboticsMSM/inkleaf/releases/latest">latest release</a>.</li>
 <li>Open it, and allow your browser or file manager to install apps when asked.</li>
 <li>Permissions are asked only when a feature needs them.</li></ol>
 
@@ -62,20 +62,23 @@ cp build/translate/com.google.mlkit__translate-*.aar third_party/translate/
 ANDROID_HOME=/path/to/Android/Sdk bash build.sh notes --install</pre>
 <p>The libraries are a download of some tens of MB. A debug key is made on the first build; keep it, because updates must be signed with
 the same one. An app you build cannot install over the downloaded one: back up, uninstall, install, restore.
-<code>RELEASE=1</code> makes a version without debug hooks or your Google details.</p>
+<code>RELEASE=1</code> makes a version without debug hooks.</p>
 
-<h2 id="drive">Google Drive, without signing in again every week</h2>
-<p>A Google sign-in made while a project is in <b>Testing</b> ends after 7 days. Publishing your own project removes that.</p>
+<h2 id="drive">Google Drive</h2>
+<p>Open <b>Settings &gt; Google Drive &gt; Sign in with Google</b>, pick the account and tap <b>Allow</b> if asked. Then
+<b>Back up now</b>, or <b>Bring back the newest backup</b> (it only adds what is missing). Word, PowerPoint and Excel imports
+use the same sign-in. Inkleaf sees only the files it put in Drive itself.</p>
+<p>The device needs Google Play services or microG with a Google account on it. So far this has been tried only with microG,
+on the one tablet.</p>
+<h3>If you build it yourself</h3>
+<p>Google recognises an app by its package name and signing key, so a build signed with your key needs your own free client:</p>
 <ol>
 <li>At <a href="https://console.cloud.google.com">console.cloud.google.com</a> create a project and enable the <b>Google Drive API</b>.</li>
-<li>In <b>Google Auth Platform</b>, fill in Branding, choose <b>External</b>, and add the scope <code>drive.file</code> under Data access.</li>
-<li>Under <b>Clients</b>, create a client of type <b>TVs and Limited Input devices</b>.</li>
-<li>Put its values in a file named <code>secrets.properties</code> in the repository, then build. Never commit or share that file, or an app built with it.
-<pre>GOOGLE_CLIENT_ID=...
-GOOGLE_CLIENT_SECRET=...</pre></li>
-<li>Add a home page and privacy policy link on the Branding page (your own), then <b>Audience &gt; Publish app</b>.</li>
-<li>Sign in from Inkleaf again.</li>
+<li>In <b>Google Auth Platform</b>, fill in Branding, choose <b>External</b>, add the scope <code>drive.file</code> under Data access, and publish the app (or add yourself as a test user).</li>
+<li>Get your key's SHA-1: <code>apksigner verify --print-certs build/notes/notes.apk</code> (apksigner is in the SDK's build-tools).</li>
+<li>Under <b>Clients</b>, create a client of type <b>Android</b> with the package name <code>com.inkleaf.notes</code> and that SHA-1.</li>
 </ol>
+<p>There is no secret to put in the code. A new client can take a while to start working.</p>
 </main>
 <footer>Inkleaf is not affiliated with Huawei, Samsung, Goodnotes or Google; their names belong to them.
 <br><a href="https://github.com/roboticsMSM/inkleaf/issues">Questions and bugs</a></footer>

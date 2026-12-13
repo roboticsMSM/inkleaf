@@ -18,6 +18,10 @@ shapes and chemistry stamps; lasso, ruler, zoom writing box; text boxes, picture
 writing on PDFs; export to PDF, pictures or `.inkleaf`; handwriting search and to-text; tape quiz and flashcards; tabs
 and split screen; audio that replays your writing; translation; locked notes and backups.
 
+## Google Drive
+One tap: Settings > Google Drive > Sign in with Google. Details, and what your own build needs:
+[user guide](https://roboticsmsm.github.io/inkleaf/guide.html#drive).
+
 ## Speed
 On a Huawei MatePad SE 11 (Kirin 710, 4 GB RAM, HarmonyOS 2.0.0), cold start, middle of six: **Inkleaf 0.39 s,
 Huawei Notes 0.53 s**. How it was measured, and more figures: [home page](https://roboticsmsm.github.io/inkleaf/#speed).
@@ -25,7 +29,7 @@ Huawei Notes 0.53 s**. How it was measured, and more figures: [home page](https:
 ## Limitations
 The
 main limits: **pressure and tilt are untested** (no hardware for it), only **one tablet** has been tested, it needs
-**Android 10+ on 64-bit ARM**, the downloadable app has **no Google Drive**, and handwriting is read as **English only**.
+**Android 10+ on 64-bit ARM**, **Google Drive needs Google Play services or microG**, and handwriting is read as **English only**.
 
 ## Building
 See [Build it yourself](https://roboticsmsm.github.io/inkleaf/guide.html#build). In short, with the Android SDK, a JDK

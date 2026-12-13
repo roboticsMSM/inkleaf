@@ -1,5 +1,15 @@
 package com.inkleaf.notes;
 
+import android.accounts.Account;
+import android.accounts.AccountManager;
+import android.accounts.AuthenticatorException;
+import android.accounts.OperationCanceledException;
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Bundle;
+
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -15,14 +25,17 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.concurrent.TimeUnit;
 
 /**
- * Google sign-in (OAuth device flow) and the few Drive calls the app needs, over plain HTTPS.
+ * One-tap sign-in with a Google account already on the tablet, and the few Drive calls the app needs.
+ * There is no secret in the app: Google (through Google services or microG) only hands out a token when
+ * the package name and signing key are registered as an Android client in the Cloud project.
  * Everything here blocks, so call it from a background thread.
  */
 final class Drive {
     private static final String SCOPE = "https://www.googleapis.com/auth/drive.file";
-    private static final String TOKEN_URL = "https://oauth2.googleapis.com/token";
+    private static final String TYPE = "com.google";
     private static final String FILES = "https://www.googleapis.com/drive/v3/files";
     private static final String UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
     private static final String FOLDER_TYPE = "application/vnd.google-apps.folder";
@@ -30,103 +43,77 @@ final class Drive {
     /** The saved sign-in no longer works; the owner has to sign in again. */
     static final class SignedOut extends IOException {
         SignedOut() {
-            super("Signed out. Please sign in again (Google asks for this every 7 days).");
+            super("Signed out. Please sign in to Google Drive again.");
         }
     }
 
-    static final class Code {
-        String deviceCode, userCode, url;
-        int interval, expiresIn;
-    }
-
-    private final Vault tokens;
+    private final Context context;
+    private final SharedPreferences prefs;
     private String access;
     private long accessExpiry;
 
-    Drive(Vault tokens) {
-        this.tokens = tokens;
+    Drive(Context context) {
+        this.context = context;
+        prefs = context.getSharedPreferences("account", Context.MODE_PRIVATE);
     }
 
     boolean signedIn() {
-        return tokens.load() != null;
+        return prefs.getString("name", null) != null;
     }
 
     void signOut() {
         access = null;
-        tokens.clear();
+        prefs.edit().clear().apply();
     }
 
     // Sign-in
 
-    Code requestCode() throws IOException, JSONException {
-        JSONObject r = json(form("https://oauth2.googleapis.com/device/code",
-                "client_id", Secrets.CLIENT_ID, "scope", SCOPE));
-        Code c = new Code();
-        c.deviceCode = r.getString("device_code");
-        c.userCode = r.getString("user_code");
-        c.url = r.getString("verification_url");
-        c.interval = r.optInt("interval", 5);
-        c.expiresIn = r.optInt("expires_in", 1800);
-        return c;
+    /** The system's own "choose an account" pop-up. */
+    static Intent chooser() {
+        return AccountManager.newChooseAccountIntent(null, null, new String[]{TYPE}, null, null, null, null);
     }
 
-    interface Stop { boolean now(); }
-
-    /** Waits until the code has been entered on another device. Returns false if stopped. */
-    boolean awaitSignIn(Code code, Stop stop) throws IOException, JSONException, InterruptedException {
-        long end = System.currentTimeMillis() + code.expiresIn * 1000L;
-        int interval = code.interval;
-        while (System.currentTimeMillis() < end) {
-            for (int i = 0; i < interval * 4; i++) {
-                if (stop.now()) return false;
-                Thread.sleep(250);
-            }
-            Reply reply;
-            try {
-                reply = form(TOKEN_URL, "client_id", Secrets.CLIENT_ID, "client_secret", Secrets.CLIENT_SECRET,
-                        "device_code", code.deviceCode, "grant_type", "urn:ietf:params:oauth:grant-type:device_code");
-            } catch (IOException ex) {
-                continue; // The network dropped for a moment; keep waiting.
-            }
-            JSONObject r = new JSONObject(reply.text());
-            String error = r.optString("error");
-            if (error.equals("authorization_pending")) continue;
-            if (error.equals("slow_down")) {
-                interval += 5;
-                continue;
-            }
-            if (error.equals("access_denied")) throw new IOException("Access was declined on the sign-in page.");
-            if (!error.isEmpty()) throw new IOException("Sign-in failed: " + error + " " + r.optString("error_description"));
-            // Google lets the person untick a permission; without Drive nothing else would work.
-            if (!r.optString("scope").contains(SCOPE)) {
-                throw new IOException("Drive access wasn't allowed. Sign in again and tick the Drive box.");
-            }
-            tokens.save(r.getString("refresh_token"));
-            remember(r);
-            return true;
-        }
-        throw new IOException("The code expired. Press Sign in to get a new one.");
+    /** Asks for permission for this account, and remembers it only if it is given. */
+    void signIn(String name) throws IOException {
+        access = token(name);
+        accessExpiry = System.currentTimeMillis() + 30 * 60_000;
+        prefs.edit().putString("name", name).apply();
     }
 
-    private void remember(JSONObject r) throws JSONException {
-        access = r.getString("access_token");
-        accessExpiry = System.currentTimeMillis() + r.optInt("expires_in", 3600) * 1000L;
-    }
-
-    private String accessToken() throws IOException, JSONException {
-        if (access != null && System.currentTimeMillis() < accessExpiry - 60_000) return access;
-        String refresh = tokens.load();
-        if (refresh == null) throw new SignedOut();
-        Reply reply = form(TOKEN_URL, "client_id", Secrets.CLIENT_ID, "client_secret", Secrets.CLIENT_SECRET,
-                "refresh_token", refresh, "grant_type", "refresh_token");
-        JSONObject r = new JSONObject(reply.text());
-        if (r.optString("error").equals("invalid_grant")) {
-            signOut();
-            throw new SignedOut();
-        }
-        if (!r.has("access_token")) throw new IOException(describe(reply));
-        remember(r);
+    private String accessToken() throws IOException {
+        if (access != null && System.currentTimeMillis() < accessExpiry) return access;
+        String name = prefs.getString("name", null);
+        if (name == null) throw new SignedOut();
+        access = token(name);
+        accessExpiry = System.currentTimeMillis() + 30 * 60_000;
         return access;
+    }
+
+    private String token(String name) throws IOException {
+        AccountManager manager = AccountManager.get(context);
+        Account account = new Account(name, TYPE);
+        String first = ask(manager, account);
+        // The system may hand back an old token, so throw it away and ask once more.
+        manager.invalidateAuthToken(TYPE, first);
+        return ask(manager, account);
+    }
+
+    private String ask(AccountManager manager, Account account) throws IOException {
+        String scope = "oauth2:" + SCOPE;
+        try {
+            // With an activity, Google's permission pop-up appears by itself when it is needed.
+            Bundle result = context instanceof Activity
+                    ? manager.getAuthToken(account, scope, null, (Activity) context, null, null)
+                            .getResult(3, TimeUnit.MINUTES)
+                    : manager.getAuthToken(account, scope, null, false, null, null).getResult(1, TimeUnit.MINUTES);
+            String token = result.getString(AccountManager.KEY_AUTHTOKEN);
+            if (token == null) throw new SignedOut();
+            return token;
+        } catch (OperationCanceledException ex) {
+            throw new IOException("Sign-in was cancelled.", ex);
+        } catch (AuthenticatorException ex) {
+            throw new IOException("Google would not sign in: " + ex.getMessage(), ex);
+        }
     }
 
     // Files
@@ -218,17 +205,6 @@ final class Drive {
         HttpURLConnection c = open(method, url);
         c.setRequestProperty("Authorization", "Bearer " + accessToken());
         if (body != null) write(c, type, body);
-        return reply(c);
-    }
-
-    private static Reply form(String url, String... pairs) throws IOException {
-        StringBuilder b = new StringBuilder();
-        for (int i = 0; i < pairs.length; i += 2) {
-            if (i > 0) b.append('&');
-            b.append(encode(pairs[i])).append('=').append(encode(pairs[i + 1]));
-        }
-        HttpURLConnection c = open("POST", url);
-        write(c, "application/x-www-form-urlencoded", b.toString().getBytes(StandardCharsets.UTF_8));
         return reply(c);
     }
 

@@ -987,6 +987,10 @@ public final class LibraryActivity extends Activity {
             // Once this screen is back in front, so that a menu has something to frost.
             getWindow().getDecorView().post(result == RESULT_OK ? then : () -> askNumber(then));
         }
+        if (result == RESULT_OK && data != null && request == CloudSheet.PICK_ACCOUNT) {
+            String account = data.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME);
+            if (account != null) getWindow().getDecorView().post(() -> CloudSheet.chosen(this, account));
+        }
         if (result == RESULT_OK && data != null && request == SAVE_BACKUP) backUp(data.getData());
         if (result == RESULT_OK && data != null && request == SAVE_EXPORT) export(data.getData());
         if (result == RESULT_OK && data != null && request == OPEN_BACKUP) restoreFrom(data.getData());

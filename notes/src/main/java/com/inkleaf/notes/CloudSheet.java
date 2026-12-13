@@ -2,9 +2,7 @@ package com.inkleaf.notes;
 
 import android.app.Activity;
 import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
-import android.net.Uri;
 import android.util.Log;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -21,9 +19,14 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/** Google Drive: signing in with a code, backing up, and bringing a backup back. */
+/** Google Drive: one-tap sign-in, backing up, and bringing a backup back. */
 final class CloudSheet {
     private static final String FOLDER = "Inkleaf backups";
+    /** The activity passes the account pop-up's answer back to {@link #chosen}. */
+    static final int PICK_ACCOUNT = 7;
+
+    /** What to refresh once signed in or restored; kept while the account pop-up is in front. */
+    private static Runnable waiting;
 
     private final Activity a;
     private final Drive drive;
@@ -31,7 +34,6 @@ final class CloudSheet {
     private final Runnable restored;
     private Popover card;
     private TextView status;
-    private volatile boolean stop;
 
     private CloudSheet(Activity a, Runnable restored) {
         this.a = a;
@@ -41,15 +43,28 @@ final class CloudSheet {
     }
 
     static Drive drive(Context c) {
-        return new Drive(new Vault(c, "drive"));
+        return new Drive(c);
+    }
+
+    /** The account picked in the pop-up: ask for permission, then show the signed-in card. */
+    static void chosen(Activity a, String account) {
+        CloudSheet sheet = new CloudSheet(a, waiting);
+        sheet.open();
+        sheet.work("Signing in\u2026", () -> {
+            sheet.drive.signIn(account);
+            a.runOnUiThread(() -> {
+                sheet.card.close();
+                open(a, sheet.restored);
+            });
+            return null;
+        });
     }
 
     static void open(Activity a, Runnable restored) {
         new CloudSheet(a, restored).show();
     }
 
-    private void show() {
-        stop = false;
+    private void open() {
         card = Popover.show(a, null, 440);
         card.panel.setPadding(Ui.dp(a, 20), Ui.dp(a, 16), Ui.dp(a, 20), Ui.dp(a, 10));
         card.panel.addView(Ui.text(a, "Google Drive", 19, Ui.TEXT, true));
@@ -57,19 +72,22 @@ final class CloudSheet {
         status.setPadding(0, Ui.dp(a, 8), 0, Ui.dp(a, 6));
         status.setTextIsSelectable(true);
         card.panel.addView(status);
-        card.onClose = () -> stop = true;
-        if (Secrets.CLIENT_ID.isEmpty() || Secrets.CLIENT_SECRET.isEmpty()) {
-            status.setText("The downloaded app has no Google sign-in. To use Drive, build Inkleaf with your own Google "
-                    + "client: the project page explains how.");
-            return;
-        }
+    }
+
+    private void show() {
+        open();
         if (!drive.signedIn()) {
             status.setText("Sign in so Inkleaf can back up your notes, and turn Word, PowerPoint and Excel files "
                     + "into pages. It only sees the files it puts there itself.");
-            TextView[] in = new TextView[1];
-            in[0] = row("Sign in with Google", Ui.BLUE, () -> {
-                in[0].setVisibility(android.view.View.GONE);
-                signIn();
+            row("Sign in with Google", Ui.BLUE, () -> {
+                waiting = restored;
+                card.close();
+                try {
+                    a.startActivityForResult(Drive.chooser(), PICK_ACCOUNT);
+                } catch (android.content.ActivityNotFoundException none) {
+                    android.widget.Toast.makeText(a, "This tablet has no Google accounts service. It needs Google Play "
+                            + "services or microG.", android.widget.Toast.LENGTH_LONG).show();
+                }
             });
             return;
         }
@@ -93,7 +111,7 @@ final class CloudSheet {
     }
 
     private interface Job {
-        String run() throws IOException, JSONException, InterruptedException;
+        String run() throws IOException, JSONException;
     }
 
     private void work(String doing, Job job) {
@@ -102,7 +120,7 @@ final class CloudSheet {
             String said;
             try {
                 said = job.run();
-            } catch (IOException | JSONException | InterruptedException | RuntimeException ex) {
+            } catch (IOException | JSONException | RuntimeException ex) {
                 Log.w("Inkleaf", "Drive failed", ex);
                 said = ex instanceof java.net.UnknownHostException ? "No internet connection."
                         : String.valueOf(ex.getMessage());
@@ -112,25 +130,6 @@ final class CloudSheet {
                 if (message != null) status.setText(message);
             });
         }).start();
-    }
-
-    private void signIn() {
-        work("Asking Google for a code\u2026", () -> {
-            Drive.Code code = drive.requestCode();
-            a.runOnUiThread(() -> {
-                status.setText("Open " + code.url + " (on your phone, or with the button below) and type:\n\n"
-                        + code.userCode + "\n\nAllow Inkleaf, then come back. Keep this card open.");
-                row("Open the page here", Ui.BLUE, () -> {
-                    try {
-                        a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(code.url)));
-                    } catch (android.content.ActivityNotFoundException none) {
-                        status.setText("No browser found. Use your phone: " + code.url + "  code " + code.userCode);
-                    }
-                });
-            });
-            if (!drive.awaitSignIn(code, () -> stop)) return null;
-            return "Signed in. Close this and open it again to back up.";
-        });
     }
 
     private void backUp() {
