@@ -16,7 +16,7 @@ Free for non-commercial use, with the source open to read and change.
 Ball, fountain, felt-tip and brush pens, pencils, highlighter, tape; two-finger undo and three-finger redo; snapping
 shapes and chemistry stamps; lasso, ruler, zoom writing box; text boxes, pictures, stickers, page links, templates;
 writing on PDFs; export to PDF, pictures or `.inkleaf`; handwriting search and to-text; tape quiz and flashcards; tabs
-and split screen; audio that replays your writing; translation; locked notes and backups.
+and split screen; audio that replays your writing; translation; locked notes; passphrase-encrypted backups.
 
 ## Google Drive
 One tap: Settings > Google Drive > Sign in with Google. Details, and what your own build needs:

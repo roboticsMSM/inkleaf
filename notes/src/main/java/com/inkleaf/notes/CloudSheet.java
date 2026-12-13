@@ -13,7 +13,6 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -133,21 +132,32 @@ final class CloudSheet {
     }
 
     private void backUp() {
-        work("Backing up\u2026", () -> {
+        String pass = BackupKey.kept(a);
+        if (pass == null) {
+            card.close();
+            // Once it is chosen the card comes back and the backup goes on.
+            BackupKey.choose(a, chosen -> {
+                CloudSheet again = new CloudSheet(a, restored);
+                again.show();
+                again.backUp();
+            });
+            return;
+        }
+        work("Encrypting and backing up\u2026", () -> {
             String stamp = new SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(new Date());
-            String name = "inkleaf-backup-" + stamp + ".zip";
-            File zip = new File(a.getCacheDir(), name);
+            String name = "inkleaf-backup-" + stamp + ".inkbackup";
+            File sealed = new File(a.getCacheDir(), name);
             try {
-                try (OutputStream out = new FileOutputStream(zip)) {
+                try (OutputStream out = Sealed.seal(new FileOutputStream(sealed), pass.toCharArray())) {
                     Backup.write(a.getFilesDir(), out);
                 }
-                drive.upload(zip, name, "application/zip", null, drive.folder(FOLDER));
-                long size = zip.length();
+                drive.upload(sealed, name, "application/octet-stream", null, drive.folder(FOLDER));
+                long size = sealed.length();
                 prefs.edit().putString("last", stamp.replace('_', ' ')).apply();
-                return "Backed up: " + name + " (" + (size / 1024 + 1) + " KB), in the Drive folder \u201C"
+                return "Backed up, encrypted: " + name + " (" + (size / 1024 + 1) + " KB), in the Drive folder \u201C"
                         + FOLDER + "\u201D.";
             } finally {
-                zip.delete();
+                sealed.delete();
             }
         });
     }
@@ -156,18 +166,18 @@ final class CloudSheet {
         work("Looking for the newest backup\u2026", () -> {
             String[] found = drive.newest(drive.folder(FOLDER));
             if (found == null) return "There is no backup in Drive yet.";
-            File zip = new File(a.getCacheDir(), "restore.zip");
-            try {
-                drive.download(found[0], zip);
-                int n;
-                try (InputStream in = new FileInputStream(zip)) {
-                    n = Backup.restore(in, a.getFilesDir());
-                }
-                a.runOnUiThread(restored);
-                return n == 0 ? "Nothing was missing; nothing was changed." : "Brought back " + n + " from " + found[1];
-            } finally {
-                zip.delete();
-            }
+            File file = new File(a.getCacheDir(), "restore.bin");
+            drive.download(found[0], file);
+            a.runOnUiThread(() -> BackupKey.restore(a, () -> new FileInputStream(file), n -> {
+                file.delete();
+                if (n >= 0) restored.run();
+                String said = n < 0 ? "That backup could not be restored."
+                        : n == 0 ? "Nothing was missing; nothing was changed." : "Brought back " + n + " from " + found[1];
+                // The card may have made way for the passphrase question.
+                if (status.isAttachedToWindow()) status.setText(said);
+                else android.widget.Toast.makeText(a, said, android.widget.Toast.LENGTH_LONG).show();
+            }));
+            return "Opening the backup\u2026";
         });
     }
 }

@@ -25,6 +25,38 @@ final class Dialogs {
         ask(a, heading, "", action, true, done);
     }
 
+    /** Asks for a passphrase, with a line of explanation; it is not shown as it is typed. */
+    static void secret(Activity a, String heading, String note, String action, Text done) {
+        a.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+        Popover p = Popover.show(a, null, 380);
+        p.panel.setPadding(Ui.dp(a, 20), Ui.dp(a, 18), Ui.dp(a, 20), Ui.dp(a, 12));
+        p.panel.addView(Ui.text(a, heading, 19, Ui.TEXT, true));
+        TextView text = Ui.text(a, note, 13, Ui.DIM, false);
+        text.setPadding(0, Ui.dp(a, 8), 0, 0);
+        p.panel.addView(text);
+        EditText field = field(a, "");
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-1, -2);
+        gap.setMargins(0, Ui.dp(a, 12), 0, Ui.dp(a, 8));
+        p.panel.addView(field, gap);
+        LinearLayout buttons = new LinearLayout(a);
+        buttons.setGravity(Gravity.END);
+        buttons.addView(button(a, "Cancel", Ui.DIM, p::close));
+        Runnable accept = () -> {
+            String typed = field.getText().toString().trim();
+            p.close();
+            if (!typed.isEmpty()) done.with(typed);
+        };
+        buttons.addView(button(a, action, Ui.BLUE, accept));
+        field.setOnEditorActionListener((v, id, event) -> {
+            if (id != EditorInfo.IME_ACTION_DONE) return false;
+            accept.run();
+            return true;
+        });
+        p.panel.addView(buttons);
+        focus(a, field);
+    }
+
     /** Asks for a page's number. */
     static void page(Activity a, int pages, Text done) {
         page(a, "Go to page", "Go", pages, done);

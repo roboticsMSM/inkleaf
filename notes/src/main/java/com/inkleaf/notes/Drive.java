@@ -173,7 +173,8 @@ final class Drive {
 
     /** The newest backup in the app's folder as {id, name}, or null when there is none. */
     String[] newest(String parent) throws IOException, JSONException {
-        String q = "'" + parent + "' in parents and trashed=false and mimeType='application/zip'";
+        // Encrypted backups, and the plain zips that older versions made.
+        String q = "'" + parent + "' in parents and trashed=false and name contains 'inkleaf-backup-'";
         JSONArray found = json(send("GET", FILES + "?fields=files(id,name)&orderBy=createdTime%20desc&pageSize=1&q="
                 + encode(q), null, null)).getJSONArray("files");
         if (found.length() == 0) return null;

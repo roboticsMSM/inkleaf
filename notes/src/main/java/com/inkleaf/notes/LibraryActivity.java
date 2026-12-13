@@ -54,6 +54,7 @@ public final class LibraryActivity extends Activity {
     private final java.util.Map<String, String> words = new java.util.concurrent.ConcurrentHashMap<>();
     private LinearLayout extras;
     private TextView order;
+    private TextView emptyTrash;
     private static final String[] TITLES = {"All notes", "Notebooks", "PDFs", "Recently deleted"};
     private static final Ui.Icon[] ICONS = {Ui.Icon.ALL, Ui.Icon.NOTEBOOK, Ui.Icon.DOCUMENT, Ui.Icon.TRASH};
 
@@ -143,6 +144,10 @@ public final class LibraryActivity extends Activity {
             show(shelf);
         });
         head.addView(order);
+        emptyTrash = Ui.text(this, "Empty", 13, Ui.DANGER, false);
+        emptyTrash.setPadding(dp(8), dp(22), dp(22), dp(8));
+        emptyTrash.setOnClickListener(v -> askEmptyTrash());
+        head.addView(emptyTrash);
         column.addView(head);
         subtitle = Ui.text(this, "", 11, Ui.DIM, true);
         subtitle.setAllCaps(true);
@@ -293,7 +298,7 @@ public final class LibraryActivity extends Activity {
 
     private void openSettings() {
         closeSettings();
-        settingsPane = new SettingsPane(this, this::backUp, this::restoreBackup, this::drive, this::about, this::bringBack);
+        settingsPane = new SettingsPane(this, this::backUp, this::restoreBackup, this::drive, this::about, this::bringBack, this::passphrase);
         main.addView(settingsPane, new FrameLayout.LayoutParams(-1, -1));
         gear.setBackground(Ui.pane(this, dp(15)));
         add.setVisibility(View.GONE); // It would float over the page.
@@ -317,12 +322,26 @@ public final class LibraryActivity extends Activity {
     }
 
     private void backUp() {
-        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("application/zip");
-        i.putExtra(Intent.EXTRA_TITLE, "Inkleaf backup "
-                + new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new Date()) + ".zip");
-        startActivityForResult(i, SAVE_BACKUP);
+        BackupKey.need(this, pass -> {
+            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("application/octet-stream");
+            i.putExtra(Intent.EXTRA_TITLE, "Inkleaf backup "
+                    + new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new Date())
+                    + ".inkbackup");
+            startActivityForResult(i, SAVE_BACKUP);
+        });
+    }
+
+    private void passphrase() {
+        BackupKey.choose(this, pass -> {
+            Toast.makeText(this, "Passphrase saved", Toast.LENGTH_SHORT).show();
+            if (settingsPane == null) return;
+            int at = settingsPane.getScrollY();
+            openSettings();
+            SettingsPane again = settingsPane;
+            again.post(() -> again.scrollTo(0, at));
+        });
     }
 
     private void restoreBackup() {
@@ -563,6 +582,8 @@ public final class LibraryActivity extends Activity {
                 ? "Nothing here" : "Tap + to start a notebook");
         empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
         add.setVisibility(which == Library.Shelf.TRASH || "*".equals(filter) ? View.GONE : View.VISIBLE);
+        emptyTrash.setVisibility(which == Library.Shelf.TRASH && !library.list(which).isEmpty()
+                ? View.VISIBLE : View.GONE);
         grid.removeAllViews();
         // As many columns as fit: three upright, more sideways.
         int room = getResources().getDisplayMetrics().widthPixels - sideWidth - dp(16);
@@ -884,6 +905,9 @@ public final class LibraryActivity extends Activity {
                 meta.move(from, library.restore(item).getName());
                 meta.save();
             }));
+            menuRow(p, "Delete forever", Ui.DANGER, () -> Dialogs.confirm(this, "Delete forever?",
+                    "\u201c" + item.name + "\u201d will be gone for good. " + KEPT_ELSEWHERE, "Delete",
+                    () -> erase(java.util.Collections.singletonList(item))));
         } else {
             if (item.pdf) menuRow(p, "Write on a copy", Ui.TEXT, () -> importFiles(
                     java.util.Collections.singletonList(Uri.fromFile(item.file)), "application/pdf", null,
@@ -917,6 +941,39 @@ public final class LibraryActivity extends Activity {
                 meta.save();
             }));
         }
+    }
+
+    private static final String KEPT_ELSEWHERE =
+            "Safety copies and backups made earlier still have what they held.";
+
+    private void askEmptyTrash() {
+        List<Library.Item> all = library.list(Library.Shelf.TRASH);
+        if (all.isEmpty()) return;
+        Runnable ask = () -> Dialogs.confirm(this, "Empty Recently deleted?",
+                (all.size() == 1 ? "1 item" : all.size() + " items") + " will be gone for good. " + KEPT_ELSEWHERE,
+                "Empty", () -> erase(all));
+        // A locked note is not thrown away without its lock being opened.
+        for (Library.Item item : all) {
+            if (meta.locked(key(item))) {
+                unlocked(item, ask);
+                return;
+            }
+        }
+        ask.run();
+    }
+
+    private void erase(List<Library.Item> items) {
+        attempt(() -> {
+            for (Library.Item item : items) {
+                String key = key(item);
+                library.erase(item);
+                meta.forget(key);
+                // The words read from its handwriting go too.
+                new File(new File(getFilesDir(), "index"), item.file.getName() + ".txt").delete();
+            }
+            meta.save();
+            words.clear();
+        });
     }
 
     private void exportMenu(Library.Item item, View anchor) {
@@ -1011,8 +1068,11 @@ public final class LibraryActivity extends Activity {
     private void backUp(Uri to) {
         Toast.makeText(this, "Backing up\u2026", Toast.LENGTH_SHORT).show();
         thumbnails.execute(() -> {
-            String said = "Backup saved";
-            try (java.io.OutputStream out = getContentResolver().openOutputStream(to)) {
+            String said = "Encrypted backup saved";
+            String pass = BackupKey.kept(this);
+            try (java.io.OutputStream out = pass == null ? null
+                    : Sealed.seal(getContentResolver().openOutputStream(to), pass.toCharArray())) {
+                if (out == null) throw new IOException("no passphrase");
                 Backup.write(getFilesDir(), out);
             } catch (IOException | RuntimeException ex) {
                 Log.e(TAG, "backup failed", ex);
@@ -1032,22 +1092,12 @@ public final class LibraryActivity extends Activity {
     }
 
     private void restoreFrom(Uri from) {
-        thumbnails.execute(() -> {
-            String said;
-            try (java.io.InputStream in = getContentResolver().openInputStream(from)) {
-                int n = Backup.restore(in, getFilesDir());
-                said = n == 0 ? "Nothing was missing" : "Brought back " + n;
-            } catch (IOException | RuntimeException ex) {
-                Log.e(TAG, "restore failed", ex);
-                said = "That file could not be restored";
-            }
-            final String message = said;
-            runOnUiThread(() -> {
-                meta = new Meta(getFilesDir());
-                words.clear();
-                show(shelf);
-                Toast.makeText(this, message, Toast.LENGTH_LONG).show();
-            });
+        BackupKey.restore(this, () -> getContentResolver().openInputStream(from), n -> {
+            meta = new Meta(getFilesDir());
+            words.clear();
+            show(shelf);
+            Toast.makeText(this, n < 0 ? "That file could not be restored"
+                    : n == 0 ? "Nothing was missing" : "Brought back " + n, Toast.LENGTH_LONG).show();
         });
     }
 

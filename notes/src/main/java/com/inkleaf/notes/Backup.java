@@ -96,6 +96,9 @@ final class Backup {
                         copy(zip, out);
                     }
                 }
+                // Read to the very end, so that a sealed file is checked all the way through.
+                byte[] rest = new byte[4096];
+                while (from.read(rest) > 0) { }
             }
             Set<String> brought = new LinkedHashSet<>();
             int count = 0;

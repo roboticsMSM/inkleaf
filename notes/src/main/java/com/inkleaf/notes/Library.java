@@ -14,7 +14,7 @@ import java.util.List;
 
 /**
  * Everything the owner keeps, as plain files: notebooks/&lt;id&gt;/ and pdfs/. Deleting moves things to
- * trash/, from where they can be restored; nothing is erased.
+ * trash/, from where they can be restored; only {@link #erase} removes anything for good.
  */
 final class Library {
     /** Format version and the page width the coordinates are measured in. */
@@ -121,6 +121,18 @@ final class Library {
         File to = item.pdf ? free(trash, item.name, ".pdf", null) : new File(trash, item.file.getName());
         if (!item.file.renameTo(to)) throw new IOException("cannot move to Recently deleted");
         return to;
+    }
+
+    /** Removes something in Recently deleted for good. Anything elsewhere is refused. */
+    void erase(Item item) throws IOException {
+        if (!trash.equals(item.file.getParentFile())) throw new IOException("not in Recently deleted");
+        remove(item.file);
+    }
+
+    private static void remove(File f) throws IOException {
+        File[] inside = f.listFiles();
+        if (inside != null) for (File child : inside) remove(child);
+        if (!f.delete() && f.exists()) throw new IOException("cannot delete " + f.getName());
     }
 
     File restore(Item item) throws IOException {

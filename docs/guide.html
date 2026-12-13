@@ -14,7 +14,7 @@
 </header>
 <main>
 <h2>Install</h2>
-<ol><li>On the tablet, download <code>inkleaf-1.2.1.apk</code> from the <a href="https://github.com/roboticsMSM/inkleaf/releases/latest">latest release</a>.</li>
+<ol><li>On the tablet, download <code>inkleaf-1.3.apk</code> from the <a href="https://github.com/roboticsMSM/inkleaf/releases/latest">latest release</a>.</li>
 <li>Open it, and allow your browser or file manager to install apps when asked.</li>
 <li>Permissions are asked only when a feature needs them.</li></ol>
 
@@ -46,9 +46,18 @@ everything you highlighted, a chit sheet and a mistake page.</p>
 pictures or an <code>.inkleaf</code> file. The <a href="https://github.com/roboticsMSM/inkleaf/blob/main/FORMAT.md">format manual</a> shows how to write one on a computer,
 or have an AI write one. An exported file includes the notebook's audio recordings, so check before sending it.</p>
 
-<h2>Backups</h2>
-<p><b>Settings &gt; Back up everything</b> makes one file you can keep anywhere. Inkleaf also keeps weekly copies inside itself,
-which help if a note goes missing but are lost if you uninstall the app.</p>
+<h2 id="backups">Backups</h2>
+<p><b>Settings &gt; Back up everything</b> makes one file you can keep anywhere, and <b>Google Drive &gt; Back up now</b> puts one in
+your Drive. Both are <b>encrypted with a passphrase</b> you choose at the first backup (at least 8 characters; AES-256). Inkleaf
+keeps it on the tablet so you are not asked every time, and asks for it when you restore elsewhere. <b>Nobody can recover a
+forgotten passphrase.</b> Changing it does not change backups already made.</p>
+<p>Restoring only adds what is missing. Plain zip backups made by versions before 1.3 still restore; they are not encrypted, so
+delete any you do not want readable. To open an encrypted backup on a computer with Java:</p>
+<pre>java notes/src/main/java/com/inkleaf/notes/Sealed.java backup.inkbackup backup.zip</pre>
+<p>Inkleaf also keeps weekly copies inside itself, which help if a note goes missing but are lost if you uninstall the app.</p>
+<h2>Deleting</h2>
+<p>Deleted notes wait in <b>Recently deleted</b>. There, tap one for <b>Restore</b> or <b>Delete forever</b>, or tap <b>Empty</b>.
+Backups made earlier still contain them.</p>
 
 <h2 id="build">Build it yourself</h2>
 <p>No Gradle is needed. Install the Android SDK (build-tools 35.0.0 and platform 35), a JDK (17 or newer) and Python. Scripts are

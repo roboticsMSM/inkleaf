@@ -137,6 +137,11 @@ final class Meta {
         }
     }
 
+    /** Something is gone for good: drop what was remembered about it. */
+    void forget(String key) {
+        for (String kind : KINDS) all.remove(kind + key);
+    }
+
     // ---- The lock's number ----
 
     boolean hasPin() {

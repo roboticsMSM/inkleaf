@@ -72,6 +72,25 @@ public final class ShelfTest {
         check(Backup.restore(new ByteArrayInputStream(bad.toByteArray()), b) == 0
                 && !new File(b.getParentFile(), "evil").exists() && !new File(b, "shared_prefs").exists(),
                 "a hostile zip writes nothing outside");
+        File c = Files.createTempDirectory("shelf").toFile();
+        Library shelf = new Library(c);
+        Library.Item gone = shelf.create("Old"), kept = shelf.create("Kept");
+        boolean refused = false;
+        try {
+            shelf.erase(gone);
+        } catch (java.io.IOException expected) {
+            refused = true;
+        }
+        check(refused && gone.file.isDirectory(), "only what is in Recently deleted can be erased");
+        Files.write(new File(gone.file, "ink.txt").toPath(), new byte[]{1});
+        shelf.delete(gone);
+        shelf.erase(shelf.list(Library.Shelf.TRASH).get(0));
+        check(shelf.list(Library.Shelf.TRASH).isEmpty() && kept.file.isDirectory(), "erasing removes only that one");
+        Meta gm = new Meta(c);
+        gm.locked("trash/n1", true);
+        gm.favourite("n2", true);
+        gm.forget("trash/n1");
+        check(!gm.locked("trash/n1") && gm.favourite("n2"), "forgetting drops only that item's marks");
         System.out.println(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         if (failures != 0) System.exit(1);
     }

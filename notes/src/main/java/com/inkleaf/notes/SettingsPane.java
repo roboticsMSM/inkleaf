@@ -23,7 +23,7 @@ final class SettingsPane extends ScrollView {
     private LinearLayout group;
 
     SettingsPane(LibraryActivity home, Runnable backUp, Runnable restore, Runnable drive, Runnable about,
-                 Runnable bringBack) {
+                 Runnable bringBack, Runnable passphrase) {
         super(home);
         this.home = home;
         pen = home.getSharedPreferences("pen", Context.MODE_PRIVATE);
@@ -60,6 +60,9 @@ final class SettingsPane extends ScrollView {
         action("Google Drive", "Upload or fetch a backup", drive);
         action("Back up everything", "One file, saved where you choose", backUp);
         action("Restore a backup", null, restore);
+        action("Backup passphrase", BackupKey.kept(home) == null
+                ? "Asked for at your first backup. Backups are encrypted with it."
+                : "Set. Tap to change it; older backups keep the old one.", passphrase);
         File[] copies = Backup.copies(home.getFilesDir());
         action("Weekly safety copy", (copies.length == 0 ? "None yet" : "Last made "
                 + new java.text.SimpleDateFormat("d MMM", Locale.US).format(new java.util.Date(
