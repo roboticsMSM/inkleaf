@@ -1053,7 +1053,7 @@ public final class LibraryActivity extends Activity {
 
     /** A new notebook holding the pages of the given files (or of the shared words). */
     private void importFiles(List<Uri> files, String type, CharSequence words, String name, boolean thenOpen) {
-        Toast.makeText(this, "Importing…", Toast.LENGTH_SHORT).show();
+        View loading = loading("Importing \u201c" + name + "\u201d\u2026");
         thumbnails.execute(() -> {
             Library.Item item = null;
             String trouble = null;
@@ -1091,6 +1091,7 @@ public final class LibraryActivity extends Activity {
             final String said = trouble;
             final List<String> asked = tags;
             runOnUiThread(() -> {
+                ((android.view.ViewGroup) loading.getParent()).removeView(loading);
                 if (said == null && !asked.isEmpty()) {
                     attempt(() -> {
                         meta.tags(key(made), asked);
@@ -1103,6 +1104,26 @@ public final class LibraryActivity extends Activity {
                 else if (thenOpen) open(made, add);
             });
         });
+    }
+
+    /** A screen over everything that says work is going on; it takes the touches until it is removed. */
+    private View loading(String doing) {
+        Popover.dismiss();
+        android.widget.LinearLayout cover = new android.widget.LinearLayout(this);
+        cover.setOrientation(android.widget.LinearLayout.VERTICAL);
+        cover.setGravity(android.view.Gravity.CENTER);
+        cover.setBackgroundColor(0xE6000000);
+        cover.setClickable(true);
+        cover.setElevation(Ui.dp(this, 30));
+        android.widget.ProgressBar wheel = new android.widget.ProgressBar(this);
+        wheel.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Ui.BLUE));
+        cover.addView(wheel, new android.widget.LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
+        android.widget.TextView said = Ui.text(this, doing, 16, Ui.TEXT, false);
+        said.setGravity(android.view.Gravity.CENTER);
+        said.setPadding(Ui.dp(this, 40), Ui.dp(this, 16), Ui.dp(this, 40), 0);
+        cover.addView(said);
+        ((android.view.ViewGroup) findViewById(android.R.id.content)).addView(cover, -1, -1);
+        return cover;
     }
 
     /** Files and words other apps send here, through "share" or "open with". */
