@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>User guide: Inkleaf Notes</title>
+<meta name="description" content="How to install, use and build Inkleaf.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><a href="./">Inkleaf Notes</a><a href="guide.html">User guide</a><a href="privacy.html">Privacy</a><a href="https://github.com/roboticsMSM/inkleaf">Source</a><a href="https://github.com/roboticsMSM/inkleaf/releases/latest">Download</a></nav>
+<header>
+<h1>User guide</h1><p class="sub">Installing, writing, studying, moving notes and building it yourself.</p>
+</header>
+<main>
+<h2>Install</h2>
+<ol><li>On the tablet, download <code>inkleaf-1.1.apk</code> from the <a href="https://github.com/roboticsMSM/inkleaf/releases/latest">latest release</a>.</li>
+<li>Open it, and allow your browser or file manager to install apps when asked.</li>
+<li>Permissions are asked only when a feature needs them.</li></ol>
+
+<h2>Gestures</h2>
+<div class="scroll"><table>
+<tr><th>Do this</th><th>To</th></tr>
+<tr><td>Tap with two fingers / three fingers</td><td>Undo / redo</td></tr>
+<tr><td>Drag one finger / pinch</td><td>Scroll / zoom from 50 to 400 %. Fingers never draw.</td></tr>
+<tr><td>Hold a sticker or picture, then drag</td><td>Move it. Pinch a framed one to resize it.</td></tr>
+<tr><td>Tap the line of a shape</td><td>Show its corner dots; drag one to reshape</td></tr>
+<tr><td>Draw, then hold the pen still</td><td>Snap to a clean shape (switch in the pen menu)</td></tr>
+<tr><td>Tap tape</td><td>Peek under it</td></tr>
+<tr><td>Tap the page number, bottom left</td><td>Jump to a page</td></tr>
+<tr><td>Pull up past the last page, lift, pull again</td><td>Add a page</td></tr>
+</table></div>
+
+<h2>Writing</h2>
+<p>Tap a tool to choose it and tap it again for its menu: pen type, thickness, opacity, colour, or eraser size and mode.
+The fountain pen has two lines, <i>Even</i> and <i>Lively</i>, in Settings. The lasso moves, resizes, recolours and copies
+what you circle, and <i>To text</i> turns it into typed text or works out a sum.</p>
+<img src="img/settings.png" alt="The settings screen">
+
+<h2>Studying</h2>
+<p>Cover answers with tape and run the <b>tape quiz</b> from the editor's menu. The same menu has flashcards, a list of
+everything you highlighted, a chit sheet and a mistake page.</p>
+
+<h2>Moving notes in and out</h2>
+<p><b>+ &gt; Import</b> takes PDFs, pictures, text and <code>.inkleaf</code> files. Hold a notebook and choose <b>Export</b> for a PDF,
+pictures or an <code>.inkleaf</code> file. The <a href="https://github.com/roboticsMSM/inkleaf/blob/main/FORMAT.md">format manual</a> shows how to write one on a computer,
+or have an AI write one. An exported file includes the notebook's audio recordings, so check before sending it.</p>
+
+<h2>Backups</h2>
+<p><b>Settings &gt; Back up everything</b> makes one file you can keep anywhere. Inkleaf also keeps weekly copies inside itself,
+which help if a note goes missing but are lost if you uninstall the app.</p>
+
+<h2 id="build">Build it yourself</h2>
+<p>No Gradle is needed. Install the Android SDK (build-tools 35.0.0 and platform 35), a JDK (17 or newer) and Python. Scripts are
+written for Git Bash on Windows.</p>
+<pre>git clone https://github.com/roboticsMSM/inkleaf
+cd inkleaf
+python -I tools/fetch.py third_party/ink com.google.mlkit:digital-ink-recognition:19.0.0
+python -I tools/fetch.py build/translate com.google.mlkit:translate:17.0.3
+mkdir -p third_party/translate
+cp build/translate/com.google.mlkit__translate-*.aar third_party/translate/
+ANDROID_HOME=/path/to/Android/Sdk bash build.sh notes --install</pre>
+<p>The libraries are a download of some tens of MB. A debug key is made on the first build; keep it, because updates must be signed with
+the same one. An app you build cannot install over the downloaded one: back up, uninstall, install, restore.
+<code>RELEASE=1</code> makes a version without debug hooks or your Google details.</p>
+
+<h2 id="drive">Google Drive, without signing in again every week</h2>
+<p>A Google sign-in made while a project is in <b>Testing</b> ends after 7 days. Publishing your own project removes that.</p>
+<ol>
+<li>At <a href="https://console.cloud.google.com">console.cloud.google.com</a> create a project and enable the <b>Google Drive API</b>.</li>
+<li>In <b>Google Auth Platform</b>, fill in Branding, choose <b>External</b>, and add the scope <code>drive.file</code> under Data access.</li>
+<li>Under <b>Clients</b>, create a client of type <b>TVs and Limited Input devices</b>.</li>
+<li>Put its values in a file named <code>secrets.properties</code> in the repository, then build. Never commit or share that file, or an app built with it.
+<pre>GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...</pre></li>
+<li>Add a home page and privacy policy link on the Branding page (your own), then <b>Audience &gt; Publish app</b>.</li>
+<li>Sign in from Inkleaf again.</li>
+</ol>
+</main>
+<footer>Inkleaf is not affiliated with Huawei, Samsung, Goodnotes or Google; their names belong to them.
+<br><a href="https://github.com/roboticsMSM/inkleaf/issues">Questions and bugs</a></footer>
+</body>
+</html>

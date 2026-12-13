@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inkleaf Notes: a light handwriting notebook for Android tablets</title>
+<meta name="description" content="A free, source-available handwriting notebook for Android tablets with a pen, built for 4 GB of RAM.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><a href="./">Inkleaf Notes</a><a href="guide.html">User guide</a><a href="privacy.html">Privacy</a><a href="https://github.com/roboticsMSM/inkleaf">Source</a><a href="https://github.com/roboticsMSM/inkleaf/releases/latest">Download</a></nav>
+<header>
+<h1>Inkleaf Notes</h1>
+<p class="sub">A light handwriting notebook for Android tablets with a pen. Built for a 4 GB tablet. Free for non-commercial use, with the source open to read and change.</p>
+<p><a class="button" href="https://github.com/roboticsMSM/inkleaf/releases/latest">Download the APK</a> <a href="https://github.com/roboticsMSM/inkleaf">Read the source</a></p>
+</header>
+<main>
+<div class="note"><p><b>Made almost entirely by AI.</b> Nearly all of the code, drawings and documentation were written by
+<a href="https://claude.com/claude-code">Claude Code</a>, Anthropic's AI coding tool, over two days. The person who publishes it described
+what they wanted and tried it on their tablet. No programmer has reviewed the code line by line.</p></div>
+<img src="img/home.png" alt="The home screen with four sample notebooks">
+<div class="pair"><img src="img/editor.png" alt="A page with typed notes, highlight, tape and shapes"><img src="img/pens.png" alt="The pen menu"></div>
+
+<h2>What it does</h2>
+<ul>
+<li><b>Ink:</b> ball, fountain, felt-tip and brush pens, HB and 2B pencils, highlighter, marker, tape, eraser, laser pointer. Two-finger tap undoes, three fingers redo.</li>
+<li><b>Shapes and tools:</b> snapping shapes with draggable corners, chemistry stamps, ruler, lasso, scribble to erase, Tidy, zoom writing box.</li>
+<li><b>On the page:</b> text boxes, sticky notes, pictures, stickers, page links, templates and paper colours.</li>
+<li><b>Documents:</b> write on imported PDFs; export as PDF, pictures or <a href="https://github.com/roboticsMSM/inkleaf/blob/main/FORMAT.md">.inkleaf</a>, a documented format you can also generate.</li>
+<li><b>Finding and studying:</b> handwriting search, handwriting to text with simple sums, tape quiz, flashcards, highlight list, mistake page.</li>
+<li><b>More:</b> tabs and split screen, audio that replays your writing, live transcript, translation, locked notes, backups.</li>
+</ul>
+
+<h2 id="speed">Speed</h2>
+<h3>The test tablet</h3>
+<div class="scroll"><table>
+<tr><td>Model</td><td>Huawei MatePad SE 11 (AGS6-L09), 11 inch, 1920 &times; 1200, 60 Hz</td></tr>
+<tr><td>Processor</td><td>Kirin 710, 8 cores</td></tr>
+<tr><td>Memory and storage</td><td>4 GB RAM (about 3.6 GB usable), 128 GB storage</td></tr>
+<tr><td>System</td><td>HarmonyOS 2.0.0 (Android 10)</td></tr>
+<tr><td>Pen</td><td>Huawei M-Pencil Lite</td></tr>
+</table></div>
+<h3>Opening the app, against Huawei Notes</h3>
+<div class="scroll"><table>
+<tr><th>Cold start</th><th>Middle of six</th><th>Fastest to slowest</th></tr>
+<tr><td><b>Inkleaf 1.1</b> (downloadable app)</td><td><b>0.39 s</b></td><td>0.38 to 0.44 s</td></tr>
+<tr><td>Huawei Notes 12.4.3.380 (preinstalled)</td><td>0.53 s</td><td>0.52 to 0.71 s</td></tr>
+</table></div>
+<p class="sub">Measured on 13 December 2026. Each app was fully closed, then started; the two took turns, after one warm-up start
+each. The time is Android's own (<code>am start -W</code>): until the first screen is drawn. It is not a like-for-like load:
+each app held its own notes (more of them in Huawei Notes), and Huawei Notes does things Inkleaf does not, such as cloud sync.
+Goodnotes and Samsung Notes are not on this tablet, and we found no published figures measured this way, so they are left out.</p>
+<h3>Inkleaf on its own</h3>
+<p>A few runs each on the same tablet, timed from a computer.</p>
+<div class="scroll"><table>
+<tr><th>What</th><th>Result</th></tr>
+<tr><td>First start right after installing</td><td>about 2 s</td></tr>
+<tr><td>App size</td><td>12.2 MB</td></tr>
+<tr><td>Opening the ink of 100 pages (20,000 strokes)</td><td>about 0.4 s</td></tr>
+<tr><td>Memory: that notebook beside a 300-page, 180 MB PDF</td><td>174 to 188 MB after flicking through; 117 MB in the background</td></tr>
+<tr><td>Scrolling a page of 240 strokes</td><td>half of frames within 9 ms, 99 in 100 within 48 ms</td></tr>
+<tr><td>Heavy split-screen test above</td><td>99 in 100 frames within about 60 ms</td></tr>
+<tr><td>First handwriting read after launch</td><td>about 4.5 s</td></tr>
+</table></div>
+<p class="sub">Frame and reading times were taken on the developer build. Pen-to-screen delay was never measured.</p>
+
+<h2 id="limits">Limitations</h2>
+<ul>
+<li><b>Pressure and tilt are untested.</b> The pen used for development (M-Pencil Lite) gives the app no usable pressure or tilt, and no tablet or pen that does was available. Line width follows writing speed. How a pressure pen behaves is unknown.</li>
+<li><b>One device only.</b> Tested on the tablet above and nothing else: not on phones, other brands, newer Android, or a tablet with Google's own services (the test tablet uses microG).</li>
+<li><b>Android 10 or newer, 64-bit ARM only.</b></li>
+<li><b>The downloaded app has no Google Drive</b>, because Drive needs a Google client that belongs to whoever builds it. <a href="guide.html#drive">Build your own</a> to use it.</li>
+<li>Handwriting is read as English only. Text inside imported PDFs cannot be searched.</li>
+<li>A 300-page PDF still uses more memory than the 150 MB aimed for, and can stutter.</li>
+<li>Locking a note hides it inside the app; it does not encrypt the file. Face unlock works only with Huawei's face service.</li>
+<li>Translation downloads and Excel and PowerPoint import have never been tried. Live transcript needs Google's speech recogniser.</li>
+<li>No sync between devices, no shared editing, no automatic updates, not on any app store.</li>
+<li>Very young software: keep your own backups.</li>
+</ul>
+
+<h2>Licence</h2>
+<p>Inkleaf's own code is under the <a href="https://github.com/roboticsMSM/inkleaf/blob/main/LICENSE">PolyForm Noncommercial License 1.0.0</a>: use, change and share
+it for any non-commercial purpose. Selling it or using it in a business is not covered. Because of that limit it is
+"source-available" rather than "open source" in the strict sense. Google's ML Kit and the other libraries inside the app
+have their own terms.</p>
+</main>
+<footer>Inkleaf is not affiliated with Huawei, Samsung, Goodnotes or Google; their names belong to them.
+<br><a href="https://github.com/roboticsMSM/inkleaf/issues">Questions and bugs</a></footer>
+</body>
+</html>

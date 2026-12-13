@@ -1,0 +1,21 @@
+{
+  "format": "inkleaf",
+  "version": 1,
+  "name": "Sample: the water cycle",
+  "template": "ruled",
+  "tags": ["sample"],
+  "pages": [
+    { "content": [
+      {"type": "heading", "text": "The water cycle: fill in the blanks"},
+      {"type": "text", "text": "Cover the answers with the tape quiz, or tap a strip to peek."},
+      {"type": "number", "text": "Water turns into vapour by {{evaporation}}."},
+      {"type": "number", "text": "Vapour cools into clouds by {{condensation}}."},
+      {"type": "number", "text": "Rain and snow are both kinds of {{precipitation}}."},
+      {"type": "gap", "height": 30},
+      {"type": "subheading", "text": "Short answers"},
+      {"type": "question", "q": "Plants give off water through their leaves. What is this called?", "a": "Transpiration"},
+      {"type": "text", "text": "Remember: ==the sun drives the whole cycle==."}
+    ] }
+  ],
+  "cards": [{"front": "Evaporation", "back": "Liquid water turning into vapour"}]
+}

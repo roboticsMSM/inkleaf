@@ -1,0 +1,9 @@
+.gradle/
+build/
+local.properties
+*.apk
+*.jks
+*.keystore
+client_secret*.json
+secrets.properties
+third_party/

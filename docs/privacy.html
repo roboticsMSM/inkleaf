@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy: Inkleaf Notes</title>
+<meta name="description" content="What Inkleaf Notes does with your data.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><a href="./">Inkleaf Notes</a><a href="guide.html">User guide</a><a href="privacy.html">Privacy</a><a href="https://github.com/roboticsMSM/inkleaf">Source</a><a href="https://github.com/roboticsMSM/inkleaf/releases/latest">Download</a></nav>
+<header>
+<h1>Privacy policy</h1><p class="sub">Inkleaf Notes (Android app <code>com.inkleaf.notes</code>). Effective 13 December 2026.</p>
+</header>
+<main>
+<h2>In short</h2>
+<p>Your notes are stored on your device. The people who make Inkleaf receive none of them: there is no Inkleaf server,
+no account, no advertising and no analytics. Data leaves your device only when you use one of the features below.</p>
+<h2>Kept on your device</h2>
+<p>Notebooks, imported files, recordings, settings and the automatic safety copy are kept in the app's private storage.
+Your Google sign-in and any API key you enter are encrypted with a key held by the Android Keystore, and are not part
+of backups. Uninstalling Inkleaf or clearing its data deletes all of this.</p>
+<h2>When data leaves your device</h2>
+<div class="scroll"><table>
+<tr><th>If you use</th><th>What is sent, and to whom</th></tr>
+<tr><td>Google Drive backup and restore (only in builds with a Google client)</td><td>A backup of your notes, including imported files and recordings, to your own Google Drive.</td></tr>
+<tr><td>Importing Word, PowerPoint or Excel files</td><td>The file is uploaded to your Google Drive, converted to PDF, downloaded, and the temporary upload is deleted.</td></tr>
+<tr><td>Handwriting search and convert to text</td><td>Your writing is read on the device. A language model is downloaded from Google the first time.</td></tr>
+<tr><td>Translation</td><td>English and downloaded languages are translated on the device; downloading a language fetches it from Google. Otherwise the text to translate is sent to MyMemory (mymemory.translated.net).</td></tr>
+<tr><td>Live transcript</td><td>Microphone audio goes to the Google speech recogniser on your device, which may process it on Google's servers.</td></tr>
+<tr><td>Ask Claude (optional, your own API key)</td><td>A picture of the page you choose and your request, to Anthropic.</td></tr>
+<tr><td>Share or export</td><td>The page or file you choose, to the app you choose.</td></tr>
+</table></div>
+<p>Those services handle what they receive under their own privacy policies:
+<a href="https://policies.google.com/privacy">Google</a>,
+<a href="https://mymemory.translated.net/terms-and-conditions">MyMemory</a>,
+<a href="https://www.anthropic.com/legal/privacy">Anthropic</a>. Inkleaf leaves out the part of Google's ML Kit that
+reports usage statistics.</p>
+<h2>Google user data</h2>
+<p>Inkleaf requests only the <code>drive.file</code> permission, which covers files the app creates or that you open with
+it. It uses them only for the backup, restore and document conversion you ask for. It does not sell this data, use it
+for advertising or to train models, or pass it to anyone else. Inkleaf's use of information received from Google APIs
+follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data
+Policy</a>, including its Limited Use requirements.</p>
+<h2>Permissions</h2>
+<p><b>Internet</b> for the features above. <b>Microphone</b> only for recordings and live transcript. <b>Photos and
+files</b> only to insert or import what you choose, including showing your recent pictures in the insert menu.
+<b>Face recognition</b> to open locked notes: the tablet does the check and Inkleaf is told only whether it passed.</p>
+<h2>Deleting your data</h2>
+<p>Delete notes in the app, or uninstall it. Delete backups in Google Drive. Remove Inkleaf's access at any time at
+<a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</p>
+<h2>Children, changes and contact</h2>
+<p>Inkleaf collects no personal information from anyone, children included. Changes to this policy are published on this
+page with a new date. For questions, open an issue at
+<a href="https://github.com/roboticsMSM/inkleaf/issues">github.com/roboticsMSM/inkleaf/issues</a>.</p>
+
+</main>
+<footer>Inkleaf is not affiliated with Huawei, Samsung, Goodnotes or Google; their names belong to them.
+<br><a href="https://github.com/roboticsMSM/inkleaf/issues">Questions and bugs</a></footer>
+</body>
+</html>
