@@ -37,6 +37,8 @@ final class InkView extends View {
     private static final String TAG = "InkleafInk";
     /** Fingertips measure about 11 to 14 on this tablet and palms 23 and up. */
     private static final float PALM_SIZE = 20;
+    /** While the pen is near or only just lifted, only a touch this small counts: a fingertip, not the hand. */
+    private static final float FINGERTIP_SIZE = 16;
     private static final long PALM_QUIET_MS = 500;
     /**
      * A page has one size however the tablet is held, and ink is stored in these units. The page is
@@ -297,6 +299,8 @@ final class InkView extends View {
     private boolean uprightOnly;
     private int scrollId = -1;
     private boolean scrolling, penHovering;
+    /** The scrolling finger landed beside the pen: it must travel further, and neither taps nor holds. */
+    private boolean wary;
     /** This touch has had a second finger; it stopped a fling; it is dragging something. */
     private boolean crowd, flung, grabbed;
     /** The shape whose dots are showing, the dot being dragged (-1: none), and how it looks so far. */
@@ -599,6 +603,16 @@ final class InkView extends View {
     /** Whether the pen is down, near, or only just lifted, so a touch is likely the writing hand. */
     boolean penBusy() {
         return penId != -1 && !penIsFinger || penHovering || SystemClock.uptimeMillis() - penUpTime < PALM_QUIET_MS;
+    }
+
+    /** Whether a new finger might be the writing hand: the pen is near, or only just lifted. */
+    private boolean penNear(long time) {
+        return penHovering || time - penUpTime < PALM_QUIET_MS;
+    }
+
+    /** How big a touch may be and still count as a finger. */
+    private float fingerLimit(long time) {
+        return penNear(time) ? FINGERTIP_SIZE : PALM_SIZE;
     }
 
     /** How far down the view is, in page units; kept so that a notebook opens where it was left. */
@@ -983,9 +997,12 @@ final class InkView extends View {
                     if (e.getPointerId(i) == penId) movePen(e, i);
                     if (e.getPointerId(i) != penId || penIsFinger) {
                         taps.move(e.getPointerId(i), e.getX(i), e.getY(i));
-                        if (e.getTouchMajor(i) > PALM_SIZE && !penIsFinger) {
+                        // Beside the pen, a touch that spreads before it has moved anything is the hand settling.
+                        float limit = wary && !scrolling && e.getPointerId(i) == scrollId ? FINGERTIP_SIZE : PALM_SIZE;
+                        if (e.getTouchMajor(i) > limit && !penIsFinger) {
                             taps.spoil("palm");
                             if (e.getPointerId(i) == scrollId) {
+                                Log.i(TAG, "scroll dropped as palm: size " + e.getTouchMajor(i) + ", beside pen " + wary);
                                 pulledPast = 0;
                                 pageReady = false;
                                 dropGrab();
@@ -1010,7 +1027,7 @@ final class InkView extends View {
                         grabbed = false;
                         scrollId = -1;
                     } else {
-                        if (!scrolling && !crowd && !flung && action == MotionEvent.ACTION_UP
+                        if (!scrolling && !crowd && !flung && !wary && action == MotionEvent.ACTION_UP
                                 && e.getEventTime() - e.getDownTime() < 450) {
                             fingerTap(e.getX(index), e.getY(index));
                         }
@@ -1082,7 +1099,8 @@ final class InkView extends View {
     }
 
     private void considerScroll(MotionEvent e, int index) {
-        if (e.getTouchMajor(index) > PALM_SIZE) {
+        if (e.getTouchMajor(index) > fingerLimit(e.getEventTime())) {
+            Log.i(TAG, "finger ignored as palm: size " + e.getTouchMajor(index) + ", pen near " + penNear(e.getEventTime()));
             taps.spoil("palm");
             return;
         }
@@ -1098,7 +1116,8 @@ final class InkView extends View {
             pageReady = false;
             return;
         }
-        if (penHovering || e.getEventTime() - penUpTime < PALM_QUIET_MS) return;
+        // A fingertip may scroll the moment the pen lifts; the size above and a longer start guard the page.
+        wary = penNear(e.getEventTime());
         stopFling();
         if (velocity == null) velocity = VelocityTracker.obtain();
         velocity.clear();
@@ -1109,13 +1128,13 @@ final class InkView extends View {
         scrollFromX = scrollX;
         scrollFrom = scrollY;
         // A drag that only stopped a moving page does not count.
-        atEnd = !flung && scrollY >= maxScroll() - 2;
+        atEnd = !flung && !wary && scrollY >= maxScroll() - 2;
         pulledPast = 0;
         pageReady = false;
         fingerX = scrollStartX;
         fingerY = scrollStartY;
         // A touch that stops a moving page and rests there is not reaching for anything.
-        if (!flung) postDelayed(holdGrab, HOLD_MS);
+        if (!flung && !wary) postDelayed(holdGrab, HOLD_MS);
     }
 
     /** The finger has rested: what is under it can now be moved. */
@@ -1143,7 +1162,7 @@ final class InkView extends View {
             return;
         }
         if (!scrolling) {
-            if (Math.hypot(across, along) < scrollSlop) return;
+            if (Math.hypot(across, along) < (wary ? 2 * scrollSlop : scrollSlop)) return;
             removeCallbacks(holdGrab);
             if (!crowd && startPull(pageX(scrollStartX), pageY(scrollStartY), true)) {
                 fingerPulls = true;
@@ -1248,8 +1267,9 @@ final class InkView extends View {
             pinchA = pinchB = -1;
             return;
         }
-        if (fingers != 2 || penId != -1 || penHovering || e.getEventTime() - penUpTime < PALM_QUIET_MS) return;
-        if (isPen(e, 0) || isPen(e, 1) || e.getTouchMajor(0) > PALM_SIZE || e.getTouchMajor(1) > PALM_SIZE) return;
+        if (fingers != 2 || penId != -1) return;
+        float limit = fingerLimit(e.getEventTime());
+        if (isPen(e, 0) || isPen(e, 1) || e.getTouchMajor(0) > limit || e.getTouchMajor(1) > limit) return;
         dropGrab();
         pinchA = e.getPointerId(0);
         pinchB = e.getPointerId(1);
@@ -2043,7 +2063,9 @@ final class InkView extends View {
         if (ruler == null) return false;
         int action = e.getActionMasked(), index = e.getActionIndex(), id = e.getPointerId(index);
         if ((action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN)) {
-            if (isPen(e, index) || penBusy() || e.getTouchMajor(index) > PALM_SIZE) return false;
+            if (isPen(e, index) || penId != -1 && !penIsFinger || e.getTouchMajor(index) > fingerLimit(e.getEventTime())) {
+                return false;
+            }
             if (rulerA == -1 && action == MotionEvent.ACTION_DOWN && ruler.on(e.getX(index), e.getY(index))) {
                 rulerA = id;
                 rulerMoving = false;
