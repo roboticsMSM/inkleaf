@@ -178,13 +178,23 @@ public final class LibraryActivity extends Activity {
         root.addView(main, new LinearLayout.LayoutParams(0, -1, 1));
         // The search box must not take the keyboard up on its own.
         root.setFocusableInTouchMode(true);
-        setContentView(root);
+        // Snow falls over everything and lets every touch through.
+        snow = new Snow(this);
+        FrameLayout top = new FrameLayout(this);
+        top.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        top.addView(snow, new FrameLayout.LayoutParams(-1, -1));
+        snow.wanted(snowOn());
+        setContentView(top);
+        getSharedPreferences("library", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(snowListener);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
                 | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
 
         Ui.testTurn(this);
         // Not again when the screen is only being rebuilt.
         if (state == null) {
+            // Every opening of the app lays a little more snow on the notebooks.
+            android.content.SharedPreferences opened = getSharedPreferences("library", MODE_PRIVATE);
+            opened.edit().putInt("snowOpens", opened.getInt("snowOpens", 0) + 1).apply();
             receive(getIntent());
             thumbnails.execute(() -> {
                 try {
@@ -203,9 +213,28 @@ public final class LibraryActivity extends Activity {
         show(shelf);
     }
 
+    private Snow snow;
+
+    private boolean snowOn() {
+        return getSharedPreferences("library", MODE_PRIVATE).getBoolean("snow", true);
+    }
+
+    private int snowOpens() {
+        return getSharedPreferences("library", MODE_PRIVATE).getInt("snowOpens", 0);
+    }
+
+    /** Held by this field: preferences keep only a weak reference to a listener. */
+    private final android.content.SharedPreferences.OnSharedPreferenceChangeListener snowListener = (prefs, key) -> {
+        if ("snow".equals(key) || "snowOpens".equals(key)) {
+            snow.wanted(snowOn());
+            show(shelf);
+        }
+    };
+
     @Override
     protected void onResume() {
         super.onResume();
+        snow.resumed(true);
         words.clear();
         int at = settingsPane == null ? -1 : settingsPane.getScrollY();
         show(shelf);
@@ -219,6 +248,7 @@ public final class LibraryActivity extends Activity {
     @Override
     protected void onDestroy() {
         thumbnails.shutdownNow();
+        getSharedPreferences("library", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(snowListener);
         super.onDestroy();
     }
 
@@ -591,7 +621,7 @@ public final class LibraryActivity extends Activity {
         grid.setColumnCount(columns);
         cardWidth = room / columns - dp(20);
         for (int i = 0; i < items.size(); i++) {
-            View card = card(items.get(i));
+            View card = card(items.get(i), i / columns);
             grid.addView(card);
             card.setAlpha(0);
             card.setTranslationY(dp(18));
@@ -600,7 +630,7 @@ public final class LibraryActivity extends Activity {
         }
     }
 
-    private View card(Library.Item item) {
+    private View card(Library.Item item, int row) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(10), dp(8), dp(10), dp(12));
@@ -616,6 +646,23 @@ public final class LibraryActivity extends Activity {
         });
         page.setForeground(new Cover(item));
         page.setElevation(dp(4));
+        if (snowOn()) {
+            // Snow piled on top of the notebook, resting on its upper edge.
+            float density = getResources().getDisplayMetrics().density;
+            // The top row takes the heaviest snow; each row below gets less.
+            float deep = Snow.depth(snowOpens()) * density * Math.max(0.4f, (float) Math.pow(0.7, row)), corner = dp(14), over = dp(2);
+            // The pile reaches a little past each side and down the rounded corners.
+            float icicle = deep * 1.3f;
+            int below = Math.round(corner + icicle + dp(3));
+            View pile = new View(this);
+            pile.setBackground(new Snow.Pile(item.file.getName().hashCode(), deep, corner, over, icicle, density));
+            pile.setElevation(dp(6));
+            LinearLayout.LayoutParams on = new LinearLayout.LayoutParams(Math.round(cardWidth + 2 * over),
+                    Math.round(deep) + below);
+            on.bottomMargin = -below;
+            on.leftMargin = -Math.round(over);
+            card.addView(pile, on);
+        }
         card.addView(page, new LinearLayout.LayoutParams(cardWidth, Math.round(cardWidth * 1.35f)));
         boolean locked = meta.locked(key(item));
         TextView name = Ui.text(this, (meta.favourite(key(item)) ? "\u2605 " : "") + item.name, 14, Ui.TEXT, true);
@@ -788,6 +835,7 @@ public final class LibraryActivity extends Activity {
 
     @Override
     protected void onPause() {
+        snow.resumed(false);
         // Leaving the shelf must not leave the camera on.
         if (faceCheck != null && !faceCheck.isCanceled()) {
             faceCheck.cancel();

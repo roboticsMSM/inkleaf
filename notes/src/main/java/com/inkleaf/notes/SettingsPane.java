@@ -50,6 +50,10 @@ final class SettingsPane extends ScrollView {
         toggle("Scribble to erase", "Scratch over writing to remove it", pen, "scribbleErase", false);
         toggle("Fade when undoing", "Two and three finger taps fade the change instead of jumping", pen, "fadeUndo", true);
 
+        section("Winter");
+        toggle("Snow and frost", "Flakes fall on the home screen and frost gathers on the notebooks", library, "snow", true);
+        action("Thaw the frost", "It builds up a little each time the app opens", () -> library.edit().putInt("snowOpens", 0).apply());
+
         section("Notebooks");
         toggle("Open where I left off", "Otherwise every notebook opens at its first page", library, "reopen", true);
         toggle("Keep the screen on while writing", null, library, "awake", true);
