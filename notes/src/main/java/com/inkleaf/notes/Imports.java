@@ -156,6 +156,22 @@ final class Imports {
         }
     }
 
+    /** One picture as a page of its own: a one-page PDF kept in the notebook's folder. */
+    static Book.Page pictureSheet(Context c, Uri uri, File folder) throws IOException {
+        File to = next(folder), part = new File(folder, to.getName() + ".part");
+        try {
+            picture(c, uri, part);
+            if (PdfPages.count(part) < 1) throw new IOException("the picture made no page");
+            if (!part.renameTo(to)) throw new IOException("cannot save the copy");
+        } finally {
+            part.delete();
+        }
+        Book.Page page = new Book.Page();
+        page.pdf = to.getName();
+        page.pdfPage = 0;
+        return page;
+    }
+
     private static void keep(File part, File to, Book book) throws IOException {
         int pages = PdfPages.count(part); // Also proves it can be opened.
         if (!part.renameTo(to)) throw new IOException("cannot save the copy");

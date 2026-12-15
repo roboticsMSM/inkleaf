@@ -16,6 +16,8 @@ import java.util.List;
  */
 final class ShapeEdit {
     static final int OVAL = 0, BOX = 1, CORNERS = 2;
+    /** A corner pulled to within this many degrees of a right angle is made one. */
+    static final float SNAP = 5;
     /** Nothing is shrunk below this, in page units. */
     private static final float SMALLEST = 12;
     /** How far outside the shape the size dot sits. */
@@ -23,6 +25,8 @@ final class ShapeEdit {
 
     final Stroke stroke;
     final int kind;
+    /** Whether the last {@link #pull} made a right angle. */
+    boolean snapped;
     /** x, y of each corner, the first not repeated. */
     private final float[] corners;
     private final boolean closed;
@@ -219,6 +223,7 @@ final class ShapeEdit {
 
     /** The shape with one dot pulled to a point. The line keeps its thickness. */
     Stroke pull(int handle, float x, float y) {
+        snapped = false;
         if (kind == OVAL) return pullOval(handle, x, y);
         float[] c = corners.clone();
         if (sizeDot() && handle == corners.length / 2) {
@@ -246,8 +251,9 @@ final class ShapeEdit {
             c[handle * 2] = ox + along[0] * w + across[0] * h;
             c[handle * 2 + 1] = oy + along[1] * w + across[1] * h;
         } else {
-            c[handle * 2] = x;
-            c[handle * 2 + 1] = y;
+            float[] to = rightened(c, handle, x, y);
+            c[handle * 2] = to[0];
+            c[handle * 2 + 1] = to[1];
         }
         float[] out = new float[c.length + (closed ? 2 : 0)];
         System.arraycopy(c, 0, out, 0, c.length);
@@ -256,6 +262,117 @@ final class ShapeEdit {
             out[c.length + 1] = c[1];
         }
         return made(Shapes.dense(out));
+    }
+
+    /** The angle at {@code b} between the lines to {@code a} and {@code c}, in degrees (0 to 180). */
+    static double angle(float ax, float ay, float bx, float by, float cx, float cy) {
+        double ux = ax - bx, uy = ay - by, vx = cx - bx, vy = cy - by;
+        double len = Math.hypot(ux, uy) * Math.hypot(vx, vy);
+        if (len < 1e-6) return 0;
+        return Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / len))));
+    }
+
+    /**
+     * Where a pulled corner of a four-sided shape goes. Within {@link #SNAP} degrees of a right angle at the corner itself, or at
+     * the corner on either side of it, it is drawn to the nearest place where that angle is exact; a
+     * rectangle that is only one corner out is therefore finished by pulling that corner. Elsewhere it
+     * stays where the finger put it.
+     */
+    private float[] rightened(float[] c, int handle, float x, float y) {
+        snapped = false;
+        int n = c.length / 2;
+        // Only a four-sided shape: other polygons are not trying to have right angles.
+        if (!closed || n != 4) return new float[]{x, y};
+        int prev = (handle + n - 1) % n, next = (handle + 1) % n;
+        float px = c[prev * 2], py = c[prev * 2 + 1], nx = c[next * 2], ny = c[next * 2 + 1];
+        // The corner itself: on the circle that has its two neighbours at the ends of a diameter.
+        double own = Math.abs(angle(px, py, x, y, nx, ny) - 90);
+        // A neighbour: the pulled corner must lie on the line that is square to that neighbour's other side.
+        float[] side = {Float.NaN, Float.NaN, Float.NaN, Float.NaN};
+        double[] err = {1e9, 1e9};
+        boolean hasPrev = closed || prev > 0, hasNext = closed || next < n - 1;
+        if (hasPrev) {
+            int far = (prev + n - 1) % n;
+            side[0] = c[far * 2];
+            side[1] = c[far * 2 + 1];
+            err[0] = Math.abs(angle(side[0], side[1], px, py, x, y) - 90);
+        }
+        if (hasNext) {
+            int far = (next + 1) % n;
+            side[2] = c[far * 2];
+            side[3] = c[far * 2 + 1];
+            err[1] = Math.abs(angle(side[2], side[3], nx, ny, x, y) - 90);
+        }
+        if (err[0] <= SNAP && err[1] <= SNAP) {
+            float[] both = squareCorner(px, py, side[0], side[1], nx, ny, side[2], side[3]);
+            if (both != null) {
+                snapped = true;
+                return both;
+            }
+        }
+        if (err[0] <= SNAP && err[0] <= err[1] && err[0] <= own) {
+            snapped = true;
+            return squareOff(px, py, side[0], side[1], x, y);
+        }
+        if (err[1] <= SNAP && err[1] <= own) {
+            snapped = true;
+            return squareOff(nx, ny, side[2], side[3], x, y);
+        }
+        if (own <= SNAP) {
+            float mx = (px + nx) / 2, my = (py + ny) / 2, r = (float) Math.hypot(px - nx, py - ny) / 2;
+            double d = Math.hypot(x - mx, y - my);
+            if (d > 1e-3 && r > 1e-3) {
+                snapped = true;
+                return new float[]{(float) (mx + (x - mx) * r / d), (float) (my + (y - my) * r / d)};
+            }
+        }
+        return new float[]{x, y};
+    }
+
+    /** The point nearest (x, y) on the line through {@code (bx, by)} that is square to the side from {@code (ax, ay)}. */
+    private static float[] squareOff(float bx, float by, float ax, float ay, float x, float y) {
+        float[] along = unit(bx - ax, by - ay);
+        float dot = (x - bx) * along[0] + (y - by) * along[1];
+        return new float[]{x - along[0] * dot, y - along[1] * dot};
+    }
+
+    /** Where the two lines square to the sides at both neighbours cross, or null if they are parallel. */
+    private static float[] squareCorner(float px, float py, float pax, float pay, float nx, float ny, float nax, float nay) {
+        float[] u = unit(px - pax, py - pay), v = unit(nx - nax, ny - nay);
+        // p + s*(-u.y, u.x) = n + t*(-v.y, v.x)
+        float dx = nx - px, dy = ny - py, a = -u[1], b = u[0], cc = -v[1], d = v[0];
+        float det = a * -d - b * -cc;
+        if (Math.abs(det) < 1e-4f) return null;
+        float s = (dx * -d - dy * -cc) / det;
+        return new float[]{px + a * s, py + b * s};
+    }
+
+    /**
+     * One entry per corner that has two sides: x and y of a spot just inside it, then the angle between its
+     * two lines in degrees. Empty for an oval.
+     */
+    float[] angleLabels(float away) {
+        if (kind == OVAL) return new float[0];
+        int n = corners.length / 2;
+        float[] out = new float[n * 3];
+        int count = 0;
+        for (int i = 0; i < n; i++) {
+            if (!closed && (i == 0 || i == n - 1)) continue;
+            int p = (i + n - 1) % n, q = (i + 1) % n;
+            float x = corners[i * 2], y = corners[i * 2 + 1];
+            float[] u = unit(corners[p * 2] - x, corners[p * 2 + 1] - y), v = unit(corners[q * 2] - x, corners[q * 2 + 1] - y);
+            float bx = u[0] + v[0], by = u[1] + v[1];
+            if (Math.hypot(bx, by) < 0.05) {
+                bx = -u[1];
+                by = u[0];
+            }
+            float[] in = unit(bx, by);
+            out[count * 3] = x + in[0] * away;
+            out[count * 3 + 1] = y + in[1] * away;
+            out[count * 3 + 2] = (float) angle(corners[p * 2], corners[p * 2 + 1], x, y, corners[q * 2], corners[q * 2 + 1]);
+            count++;
+        }
+        return java.util.Arrays.copyOf(out, count * 3);
     }
 
     /** The corner of the box opposite the one pulled stays where it is. */

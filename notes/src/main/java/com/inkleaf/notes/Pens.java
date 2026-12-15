@@ -55,16 +55,47 @@ final class Pens extends View {
         invalidate();
     }
 
+    /** A finger that has moved this far is swiping, not tapping. */
+    private float downX;
+    private boolean swiping;
+
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        if (e.getActionMasked() == MotionEvent.ACTION_UP) {
-            int i = Math.max(0, Math.min(kinds.length - 1, (int) (e.getX() * kinds.length / getWidth())));
-            if (i != chosen) choose(i);
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = e.getX();
+                swiping = false;
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                if (moving != null) moving.cancel();
+                break;
+            case MotionEvent.ACTION_MOVE:
+                if (!swiping && Math.abs(e.getX() - downX) > getResources().getDisplayMetrics().density * 8) swiping = true;
+                if (swiping) {
+                    // The pen under the finger rises and the one it left sinks, as the finger goes.
+                    float slot = getWidth() / (float) kinds.length;
+                    for (int k = 0; k < kinds.length; k++) {
+                        lift[k] = Math.max(0, 1 - Math.abs(e.getX() - slot * (k + 0.5f)) / slot);
+                    }
+                    invalidate();
+                }
+                break;
+            case MotionEvent.ACTION_UP: {
+                int i = Math.max(0, Math.min(kinds.length - 1, (int) (e.getX() * kinds.length / getWidth())));
+                choose(i);
+                break;
+            }
+            case MotionEvent.ACTION_CANCEL:
+                choose(chosen);
+                break;
+            default:
+                break;
         }
         return true;
     }
 
+    /** Springs the pens to rest with {@code i} raised; the change is told only when it is a new pen. */
     private void choose(int i) {
+        final boolean fresh = i != chosen;
         chosen = i;
         final float[] from = lift.clone();
         if (moving != null) moving.cancel();
@@ -77,7 +108,7 @@ final class Pens extends View {
             invalidate();
         });
         moving.start();
-        picked.kind(kinds[i]);
+        if (fresh) picked.kind(kinds[i]);
     }
 
     @Override

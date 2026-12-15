@@ -52,6 +52,57 @@ final class Popover extends FrameLayout {
         return p;
     }
 
+    /**
+     * Opens to the left of {@code side}, and at one of three fixed heights (top, middle or bottom of the
+     * screen) by where {@code anchor} is. It never goes off the screen.
+     */
+    static Popover showBeside(Activity activity, View side, View anchor, int widthDp) {
+        dismiss();
+        ViewGroup content = activity.findViewById(android.R.id.content);
+        Popover p = new Popover(activity, snapshot(content.getChildAt(0)));
+        content.addView(p);
+        p.placeBeside(content, side, anchor, Ui.dp(activity, widthDp));
+        open = p;
+        return p;
+    }
+
+    private void placeBeside(ViewGroup content, View side, View anchor, int width) {
+        int[] s = new int[2], a = new int[2], c = new int[2];
+        side.getLocationInWindow(s);
+        anchor.getLocationInWindow(a);
+        content.getLocationInWindow(c);
+        int edge = Ui.dp(getContext(), 12), gap = Ui.dp(getContext(), 8);
+        LayoutParams at = new LayoutParams(width, LayoutParams.WRAP_CONTENT);
+        at.leftMargin = Math.max(edge, s[0] - c[0] - width - gap);
+        float where = (a[1] - c[1] + anchor.getHeight() / 2f) / Math.max(1, content.getHeight());
+        final float pivotY;
+        if (where < 0.34f) {
+            at.gravity = android.view.Gravity.TOP;
+            at.topMargin = edge;
+            pivotY = 0;
+        } else if (where > 0.66f) {
+            at.gravity = android.view.Gravity.BOTTOM;
+            at.bottomMargin = edge;
+            pivotY = 1;
+        } else {
+            at.gravity = android.view.Gravity.CENTER_VERTICAL;
+            pivotY = 0.5f;
+        }
+        addView(panel, at);
+        dim.setAlpha(0);
+        dim.animate().alpha(1).setDuration(220).start();
+        panel.setAlpha(0);
+        final float pivotX = width;
+        panel.post(() -> {
+            panel.setPivotX(pivotX);
+            panel.setPivotY(panel.getHeight() * pivotY);
+            panel.setScaleX(0.82f);
+            panel.setScaleY(0.82f);
+            panel.animate().alpha(1).scaleX(1).scaleY(1).setDuration(460).setInterpolator(Ui.SPRING)
+                    .withLayer().start();
+        });
+    }
+
     private Popover(Context c, Bitmap glass) {
         super(c);
         dim = new View(c);

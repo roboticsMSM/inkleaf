@@ -140,6 +140,13 @@ public final class EditorActivity extends Activity {
             android.widget.Toast.makeText(this, p.mark ? "Page bookmarked" : "Bookmark removed",
                     android.widget.Toast.LENGTH_SHORT).show();
             ink.pagesChanged();
+            if (p.mark) {
+                // It drops in from a little smaller, so the change is seen.
+                mark.animate().cancel();
+                mark.setScaleX(0.6f);
+                mark.setScaleY(0.6f);
+                mark.animate().scaleX(1).scaleY(1).setDuration(480).setInterpolator(Ui.SPRING).start();
+            }
         });
         paper.setOnClickListener(this::paperMenu);
         pages.setOnClickListener(v -> panel.toggle());
@@ -347,7 +354,18 @@ public final class EditorActivity extends Activity {
         page.addView(pageCounter(ink), corner());
         page.addView(choice, new FrameLayout.LayoutParams(-2, dp(44)));
         page.addView(panel, new FrameLayout.LayoutParams(dp(150), -1, Gravity.END));
-        ink.onPages = panel::refresh;
+        // One page callback serves the counter, the drawer's blue ring and the bookmark icon.
+        final java.util.function.BiConsumer<Integer, Integer> counting = ink.onPageInView;
+        ink.onPageInView = (at, count) -> {
+            counting.accept(at, count);
+            panel.lookAt();
+            if (page.ink == EditorActivity.this.ink) markShown();
+        };
+        ink.onPages = () -> {
+            panel.refresh();
+            if (page.ink == EditorActivity.this.ink) markShown();
+        };
+        panel.pictureAt = at -> askForPagePicture(page, at);
         loaded.put(folder.getPath(), page);
         return page;
     }
@@ -358,6 +376,7 @@ public final class EditorActivity extends Activity {
         ink.straight = prefs.getBoolean("straight", false);
         ink.onlyHighlighter = prefs.getBoolean("onlyHighlighter", false);
         ink.prediction = prefs.getBoolean("prediction", true);
+        ink.fadeUndo = prefs.getBoolean("fadeUndo", true);
         ink.eraseArea = prefs.getBoolean("eraseArea", false);
         ink.eraserRadius = prefs.getFloat("eraserRadius", 22);
         ink.laserColor = prefs.getInt("laser", LASERS[0]);
@@ -383,6 +402,43 @@ public final class EditorActivity extends Activity {
         configure(ink);
         pick(mode);
         drawTabs();
+        markShown();
+    }
+
+    /** The bookmark in the top bar is filled in when the page in hand has one. */
+    private void markShown() {
+        if (mark == null || ink == null || ink.book.pages.isEmpty()) return;
+        int at = Math.min(ink.currentPage(), ink.book.pages.size() - 1);
+        mark.setFilled(ink.book.pages.get(at).mark);
+    }
+
+    private InkView pictureInk;
+    private File pictureFolder;
+    private int pictureAt;
+
+    /** Asks for a picture to become a page of its own at {@code at}. */
+    private void askForPagePicture(Pane from, int at) {
+        pictureInk = from.ink;
+        pictureFolder = from.folder;
+        pictureAt = at;
+        pickPicture(PICK_PAGE);
+    }
+
+    private void addPicturePage(android.net.Uri source) {
+        final InkView into = pictureInk;
+        final File where = pictureFolder;
+        final int at = pictureAt;
+        if (into == null || where == null) return;
+        say("Adding the picture");
+        new Thread(() -> {
+            try {
+                Book.Page sheet = Imports.pictureSheet(this, source, where);
+                runOnUiThread(() -> into.addPage(Math.max(0, Math.min(at, into.book.pages.size())), sheet));
+            } catch (java.io.IOException | RuntimeException ex) {
+                android.util.Log.e("Inkleaf", "picture page failed", ex);
+                runOnUiThread(() -> say("That picture could not be added"));
+            }
+        }, "picture-page").start();
     }
 
     private void put(int slot, Pane p) {
@@ -505,7 +561,7 @@ public final class EditorActivity extends Activity {
             strip.addView(chip, p);
         }
         Ui.IconButton add = button(strip, Ui.Icon.PLUS);
-        add.setOnClickListener(v -> chooseNotebook(v, "Open in a tab", this::switchTo));
+        add.setOnClickListener(v -> chooseNotebook(v, "Open in a tab", true, this::switchTo));
     }
 
     // ---- Links, the chit sheet and the mistake page ----
@@ -800,8 +856,26 @@ public final class EditorActivity extends Activity {
 
     /** A list of the notebooks that may be opened from here: locked ones only from the shelf. */
     private void chooseNotebook(View anchor, String heading, java.util.function.Consumer<String> then) {
+        chooseNotebook(anchor, heading, false, then);
+    }
+
+    /**
+     * {@code forTab}: this is the list for a new tab, so the notebooks that are already open are left out,
+     * and a new notebook can be made from it.
+     */
+    private void chooseNotebook(View anchor, String heading, boolean forTab, java.util.function.Consumer<String> then) {
         Popover p = menu(anchor, 300);
         title(p, heading);
+        if (forTab) {
+            TextView fresh = Ui.text(this, "New notebook", 15, Ui.BLUE, false);
+            fresh.setPadding(dp(6), dp(11), dp(6), dp(11));
+            Ui.pressable(fresh);
+            fresh.setOnClickListener(v -> {
+                p.close();
+                newNotebook(then);
+            });
+            p.panel.addView(fresh);
+        }
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         meta = new Meta(getFilesDir());
@@ -809,6 +883,7 @@ public final class EditorActivity extends Activity {
             String path = item.file.getPath();
             if (meta.locked(item.file.getName()) && !tabs.contains(path)) continue;
             if (path.equals(focused.folder.getPath())) continue;
+            if (forTab && tabs.contains(path)) continue;
             TextView t = Ui.text(this, item.name, 15, Ui.TEXT, false);
             t.setSingleLine(true);
             t.setPadding(dp(8), dp(11), dp(8), dp(11));
@@ -820,7 +895,8 @@ public final class EditorActivity extends Activity {
             list.addView(t);
         }
         if (list.getChildCount() == 0) {
-            TextView none = Ui.text(this, "No other notebook to open", 14, Ui.DIM, false);
+            TextView none = Ui.text(this, forTab ? "Every notebook is already open" : "No other notebook to open", 14,
+                    Ui.DIM, false);
             none.setPadding(dp(8), dp(11), dp(8), dp(11));
             list.addView(none);
         }
@@ -828,6 +904,20 @@ public final class EditorActivity extends Activity {
         scroll.addView(list);
         int rows = Math.max(1, Math.min(8, list.getChildCount()));
         p.panel.addView(scroll, new LinearLayout.LayoutParams(-1, dp(rows * 43)));
+    }
+
+    /** The new-notebook card; the notebook it makes is then opened. */
+    private void newNotebook(java.util.function.Consumer<String> then) {
+        NoteSheet.show(this, (name, book) -> {
+            try {
+                Library.Item made = library.create(name);
+                book.write(made.file);
+                then.accept(made.file.getPath());
+            } catch (java.io.IOException ex) {
+                android.util.Log.e("Inkleaf", "new notebook failed", ex);
+                say("That did not work");
+            }
+        });
     }
 
     /** The tabs of last time, with the notebook asked for among them. Locked notebooks are not remembered. */
@@ -1514,7 +1604,7 @@ public final class EditorActivity extends Activity {
 
     // ---- Pictures and stickers ----
 
-    private static final int PICK_PICTURE = 8, TAKE_PHOTO = 9, PICK_STICKER = 10;
+    private static final int PICK_PICTURE = 8, TAKE_PHOTO = 9, PICK_STICKER = 10, PICK_PAGE = 13;
 
     private void imageMenu(View anchor) {
         Popover p = menu(anchor, 280);
@@ -1924,6 +2014,13 @@ public final class EditorActivity extends Activity {
         entry(p, "Highlights", () -> Revise.highlights(this, folder, ink));
         entry(p, "Add a link to a page", () -> linkTo(anchor));
         entry(p, "Ask Claude", () -> AiSheet.open(this, ink, folder));
+        entryWithMenu(p, "Share and save", () -> shareMenu(anchor, folder, name));
+    }
+
+    /** Everything that sends a notebook or a page away, under one heading. */
+    private void shareMenu(View anchor, File folder, String name) {
+        Popover p = menu(anchor, 250);
+        title(p, "Share and save");
         entry(p, "Share as PDF", () -> share(folder, name, null));
         entry(p, "Share this page as a picture", () -> sharePage(folder, name));
         entry(p, "Send to Claude", () -> share(folder, name, "com.anthropic.claude"));
@@ -1946,6 +2043,24 @@ public final class EditorActivity extends Activity {
             action.run();
         });
         p.panel.addView(t);
+    }
+
+    /** A row that opens another menu: an arrow at its end says so. */
+    private void entryWithMenu(Popover p, String label, Runnable action) {
+        android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(6), dp(11), dp(6), dp(11));
+        TextView t = Ui.text(this, label, 15, Ui.TEXT, false);
+        row.addView(t, new android.widget.LinearLayout.LayoutParams(0, -2, 1));
+        TextView arrow = Ui.text(this, "\u203A", 22, Ui.TEXT, false);
+        arrow.setAlpha(0.6f);
+        row.addView(arrow);
+        Ui.pressable(row);
+        row.setOnClickListener(v -> {
+            p.close();
+            action.run();
+        });
+        p.panel.addView(row);
     }
 
     private static String fileName(String name) {
@@ -2028,6 +2143,7 @@ public final class EditorActivity extends Activity {
         if (result != RESULT_OK) return;
         if (request == PICK_PICTURE && data != null) insertPicture(data.getData(), false);
         if (request == PICK_STICKER && data != null) keepSticker(data.getData());
+        if (request == PICK_PAGE && data != null) addPicturePage(data.getData());
         if (request == TAKE_PHOTO) insertPicture(ShareProvider.address(new File(new File(getCacheDir(), "share"),
                 "photo.jpg")), false);
         if (request != SAVE_PDF || data == null || exporting == null) return;

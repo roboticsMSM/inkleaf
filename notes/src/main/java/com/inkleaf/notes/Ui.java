@@ -141,6 +141,12 @@ final class Ui {
         private final int size;
         /** When set, a dot of ink colour under the icon (used by the pen). */
         int dot;
+        /** Filled in, as a bookmark is once it has been placed. */
+        private boolean filled;
+
+        void setFilled(boolean on) {
+            filled = on;
+        }
 
         Glyph(Context c, Icon icon, int color, float sizeDp) {
             this.icon = icon;
@@ -336,7 +342,14 @@ final class Ui {
                     p.moveTo(6.5f, 7); p.lineTo(7.5f, 20); p.lineTo(16.5f, 20); p.lineTo(17.5f, 7);
                     break;
             }
-            c.drawPath(p, paint);
+            if (filled) {
+                Paint solid = new Paint(paint);
+                solid.setStyle(Paint.Style.FILL_AND_STROKE);
+                solid.setColor(0xFFE5484D);
+                c.drawPath(p, solid);
+            } else {
+                c.drawPath(p, paint);
+            }
             if (dot != 0) {
                 Paint d = new Paint(Paint.ANTI_ALIAS_FLAG);
                 d.setColor(Color.WHITE);
@@ -365,6 +378,12 @@ final class Ui {
             setClickable(true);
             setContentDescription(icon.name().toLowerCase());
             pressable(this);
+        }
+
+        /** For the bookmark: whether the page has one. */
+        void setFilled(boolean on) {
+            if (glyph != null) glyph.setFilled(on);
+            invalidate();
         }
 
         void setActive(boolean on) {

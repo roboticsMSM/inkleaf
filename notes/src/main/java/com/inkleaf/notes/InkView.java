@@ -298,6 +298,8 @@ final class InkView extends View {
     /** A drag that set off nearly straight up or down does not wander sideways. */
     private boolean uprightOnly;
     private int scrollId = -1;
+    /** The page last written on or tapped, or -1. */
+    private int touchedPage = -1;
     private boolean scrolling, penHovering;
     /** The scrolling finger landed beside the pen: it must travel further, and neither taps nor holds. */
     private boolean wary;
@@ -587,8 +589,22 @@ final class InkView extends View {
 
     // ---- Pages ----
 
+    /**
+     * The page being worked on: the one the pen or a finger last touched while enough of it is still in
+     * view, otherwise the one a third of the way down the screen.
+     */
     int currentPage() {
-        return Math.max(0, Math.min(book.pages.size() - 1, (int) ((scrollY + getHeight() / scale / 3) / PAGE_H)));
+        int count = book.pages.size();
+        if (touchedPage >= 0 && touchedPage < count) {
+            float seen = Math.min((touchedPage + 1) * PAGE_H, scrollY + getHeight() / scale) - Math.max(touchedPage * PAGE_H, scrollY);
+            if (seen > getHeight() / scale * 0.15f) return touchedPage;
+        }
+        return Math.max(0, Math.min(count - 1, (int) ((scrollY + getHeight() / scale / 3) / PAGE_H)));
+    }
+
+    /** A touch on the page at this height (in page units) makes it the page in hand. */
+    private void touchedAt(float pageY) {
+        touchedPage = Math.max(0, Math.min(book.pages.size() - 1, (int) (pageY / PAGE_H)));
     }
 
     private void tellPage() {
@@ -626,6 +642,7 @@ final class InkView extends View {
     }
 
     void showPage(int i) {
+        touchedPage = -1;
         stopFling();
         scrollY = Math.max(0, Math.min(maxScroll(), i * PAGE_H));
         if (selection != null) reportSelection();
@@ -656,7 +673,12 @@ final class InkView extends View {
     }
 
     void addPage(int at) {
-        editPages(() -> book.insert(history.strokes, at, new Book.Page()));
+        addPage(at, new Book.Page());
+    }
+
+    /** Puts a ready-made page (a picture, say) at a place. */
+    void addPage(int at, Book.Page page) {
+        editPages(() -> book.insert(history.strokes, at, page));
         showPage(at);
     }
 
@@ -848,6 +870,60 @@ final class InkView extends View {
         drawRuler(c);
         drawPullChip(c);
         drawZoomBox(c);
+        drawFade(c);
+    }
+
+    // ---- The fade of an undo ----
+
+    /** Whether undo and redo by finger tap fade the change in. */
+    boolean fadeUndo = true;
+    private Bitmap fadeFrom;
+    private long fadeStart;
+    private final Paint fadePaint = new Paint();
+    private static final int FADE_MS = 220;
+
+    /**
+     * Makes a change, and lets the page as it was fade into the page as it is. The picture of the old
+     * page lives only as long as the fade, and any touch ends it.
+     */
+    private boolean fading(java.util.function.BooleanSupplier change) {
+        if (!fadeUndo || getWidth() == 0 || getHeight() == 0 || fadeFrom != null) return change.getAsBoolean();
+        Bitmap before = null;
+        try {
+            before = Bitmap.createBitmap(getWidth(), getHeight(), Bitmap.Config.RGB_565);
+            draw(new Canvas(before));
+        } catch (OutOfMemoryError tight) {
+            if (before != null) before.recycle();
+            return change.getAsBoolean();
+        }
+        boolean changed = change.getAsBoolean();
+        if (!changed) {
+            before.recycle();
+            return false;
+        }
+        fadeFrom = before;
+        fadeStart = SystemClock.uptimeMillis();
+        invalidate();
+        return true;
+    }
+
+    private void endFade() {
+        if (fadeFrom == null) return;
+        fadeFrom.recycle();
+        fadeFrom = null;
+        invalidate();
+    }
+
+    private void drawFade(Canvas c) {
+        if (fadeFrom == null) return;
+        float t = (SystemClock.uptimeMillis() - fadeStart) / (float) FADE_MS;
+        if (t >= 1) {
+            endFade();
+            return;
+        }
+        fadePaint.setAlpha(Math.round(255 * (1 - t) * (1 - t)));
+        c.drawBitmap(fadeFrom, 0, 0, fadePaint);
+        postInvalidateOnAnimation();
     }
 
     /**
@@ -951,6 +1027,7 @@ final class InkView extends View {
         int action = e.getActionMasked();
         int index = e.getActionIndex();
         int id = e.getPointerId(index);
+        if (fadeFrom != null) endFade();
         // Any finger or pen arriving or leaving ends the wait for a hold; a lone new finger starts it again.
         if (action != MotionEvent.ACTION_MOVE) removeCallbacks(holdGrab);
         switch (action) {
@@ -963,9 +1040,13 @@ final class InkView extends View {
                 flung = !scroller.isFinished();
                 // fall through
             case MotionEvent.ACTION_POINTER_DOWN:
-                if (action == MotionEvent.ACTION_POINTER_DOWN) crowd = true;
+                if (action == MotionEvent.ACTION_POINTER_DOWN) {
+                    crowd = true;
+                    endBoxDrag();
+                }
                 if (isPen(e, index)) {
                     taps.spoil();
+                    endBoxDrag();
                     endPinch();
                     dropGrab();
                     cancelPen();
@@ -985,8 +1066,13 @@ final class InkView extends View {
                         if (penIsFinger) cancelPen();
                         // A finger on the writing box neither scrolls nor zooms; it can still tap to undo.
                         if (!fingerDraw && !inBoxArea(e.getY(index))) {
-                            considerScroll(e, index);
+                            // With the writing box open, a finger inside its frame carries the frame;
+                            // anywhere else on the page it scrolls the page as usual.
+                            if (insideFrame(e.getX(index), e.getY(index))) startBoxDrag(e, index);
+                            else considerScroll(e, index);
                             watchPinch(e);
+                        } else if (!fingerDraw) {
+                            startBoxDrag(e, index);
                         }
                     }
                 }
@@ -1010,6 +1096,7 @@ final class InkView extends View {
                             }
                         }
                         if (e.getPointerId(i) == scrollId) drag(e.getX(i), e.getY(i));
+                        if (e.getPointerId(i) == boxDragId && zbox != null) boxFinger(e, i);
                     }
                 }
                 pinch(e);
@@ -1017,6 +1104,7 @@ final class InkView extends View {
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP:
                 if (id == penId) endPen();
+                if (id == boxDragId) endBoxDrag();
                 if (id == pinchA || id == pinchB) endPinch();
                 if (id == scrollId) {
                     if (fingerPulls) {
@@ -1036,11 +1124,12 @@ final class InkView extends View {
                     }
                 }
                 int tapped = taps.up(id, e.getEventTime(), action == MotionEvent.ACTION_UP);
-                if (tapped == 2) gesture("2 fingers: undo", undo());
-                if (tapped == 3) gesture("3 fingers: redo", redo());
+                if (tapped == 2) gesture("2 fingers: undo", fading(() -> undo()));
+                if (tapped == 3) gesture("3 fingers: redo", fading(() -> redo()));
                 break;
             case MotionEvent.ACTION_CANCEL:
                 Log.i(TAG, "touch cancelled by system, pointers=" + e.getPointerCount());
+                endBoxDrag();
                 pulledPast = 0;
                 pageReady = false;
                 cancelPen();
@@ -1403,6 +1492,7 @@ final class InkView extends View {
 
     /** A finger tap: peels tape, opens or places text, or chooses a sticker or picture. */
     private void fingerTap(float viewX, float viewY) {
+        if (zbox == null || viewY < writeTop()) touchedAt(pageY(viewY));
         // With the writing box open, a tap on the page brings it there; the box itself ignores taps.
         if (zbox != null) {
             if (viewY < writeTop()) {
@@ -1503,7 +1593,30 @@ final class InkView extends View {
         held.add(picked.stroke);
         repaint(patchOf(Collections.singletonList(picked.stroke)));
         pulledTo = null;
+        wasSquare = false;
         return true;
+    }
+
+    private boolean wasSquare;
+    private final Paint angleInk = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    /** While a corner is pulled, the angle at every corner of the shape, and green where it is exactly square. */
+    private void drawAngles(Canvas c, ShapeEdit shown) {
+        float[] marks = shown.angleLabels(42 / scale);
+        float k = getResources().getDisplayMetrics().density / scale;
+        angleInk.setTextSize(14 * k);
+        angleInk.setTextAlign(Paint.Align.CENTER);
+        for (int i = 0; i < marks.length; i += 3) {
+            boolean right = Math.abs(marks[i + 2] - 90) < 0.6f;
+            String words = Math.round(marks[i + 2]) + "\u00b0";
+            float w = angleInk.measureText(words), h = 14 * k;
+            angleInk.setStyle(Paint.Style.FILL);
+            angleInk.setColor(0xE6222326);
+            c.drawRoundRect(marks[i] - w / 2 - 7 * k, marks[i + 1] - h * 1.1f, marks[i] + w / 2 + 7 * k,
+                    marks[i + 1] + h * 0.5f, 9 * k, 9 * k, angleInk);
+            angleInk.setColor(right ? 0xFF30D158 : 0xFFFFFFFF);
+            c.drawText(words, marks[i], marks[i + 1], angleInk);
+        }
     }
 
     private void pull(float x, float y) {
@@ -1512,6 +1625,10 @@ final class InkView extends View {
         float toX = Math.max(0, Math.min(PAGE_W, x)), toY = Math.max(0, Math.min(high, y));
         pulledTo = pulled == WHOLE ? picked.stroke.moved(1, 0, 0, toX - moveFromX, toY - moveFromY)
                 : picked.pull(pulled, toX, toY);
+        // A tick under the finger when a corner locks to a right angle.
+        boolean locked = pulled != WHOLE && picked.snapped;
+        if (locked && !wasSquare) performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+        wasSquare = locked;
         invalidate();
     }
 
@@ -1573,12 +1690,14 @@ final class InkView extends View {
             box.setColor(size ? Color.WHITE : 0xFF317AF7);
             c.drawCircle(dots[i], dots[i + 1], 14 / scale, box);
         }
+        if (pulled >= 0 && pulled != WHOLE && pulledTo != null) drawAngles(c, shown);
     }
 
     private void startPen(MotionEvent e, int index) {
         stopFling();
         removeCallbacks(moveOn);
         penInBox = inBoxArea(e.getY(index));
+        touchedAt(inkY(e.getY(index)));
         strokeBegan = SystemClock.uptimeMillis();
         // The box is for writing and rubbing out; the other tools work on the page.
         if (penInBox && (selecting || lasso || textMode)) return;
@@ -1967,6 +2086,115 @@ final class InkView extends View {
 
     private Bitmap boxPicture;
     private boolean boxStale = true;
+    /** The window has moved since the kept picture was painted; where it was then, and when. */
+    private boolean boxMoved;
+    private float paintedX, paintedY;
+    private long paintedAt;
+    /** The finger dragging the window, where it began and last was, and whether it has gone far enough. */
+    private int boxDragId = -1;
+    private boolean boxDragging, boxWary;
+    private float boxDownX, boxDownY, boxLastX, boxLastY;
+    /** A drag begun on the page carries the frame itself, holding it where it was grabbed. */
+    private boolean boxOnPage;
+    private float grabX, grabY;
+
+    /** A finger on the writing panel may drag the window about; a palm or a second finger may not. */
+    private void startBoxDrag(MotionEvent e, int index) {
+        boxDragId = -1;
+        boxDragging = false;
+        if (e.getActionMasked() != MotionEvent.ACTION_DOWN || e.getPointerCount() > 1 || penId != -1) return;
+        if (e.getTouchMajor(index) > fingerLimit(e.getEventTime())) return;
+        boxDragId = e.getPointerId(index);
+        boxWary = penNear(e.getEventTime());
+        boxDownX = boxLastX = e.getX(index);
+        boxDownY = boxLastY = e.getY(index);
+        boxOnPage = boxDownY < writeTop();
+    }
+
+    /** Whether a touch on the page is inside the writing box's frame, with a little to spare. */
+    private boolean insideFrame(float viewX, float viewY) {
+        if (zbox == null) return false;
+        float slack = 12 * getResources().getDisplayMetrics().density / scale;
+        float x = pageX(viewX), y = pageY(viewY);
+        return x >= zbox.x - slack && x <= zbox.x + ZoomBox.WIDE + slack
+                && y >= zbox.y - slack && y <= zbox.y + zbox.tall + slack;
+    }
+
+    /** Puts the frame where the finger holds it, and keeps the page turning while the finger is near an edge. */
+    private void carryFrame() {
+        zbox.x = Math.max(0, Math.min(PAGE_W - ZoomBox.WIDE, pageX(boxLastX) + grabX));
+        zbox.y = Math.max(0, Math.min(book.pages.size() * PAGE_H - zbox.tall, pageY(boxLastY) + grabY));
+        boxMoved = true;
+        invalidate();
+        postOnAnimation(edgeScroll);
+    }
+
+    /** Low on the page the page scrolls up, and high on it down, faster the nearer the edge. */
+    private final Runnable edgeScroll = new Runnable() {
+        @Override
+        public void run() {
+            if (!boxDragging || !boxOnPage || zbox == null) return;
+            float seen = writeTop(), zone = seen * 0.2f, v = 0;
+            if (boxLastY < zone) v = -(zone - boxLastY) / zone;
+            else if (boxLastY > seen - zone) v = (boxLastY - (seen - zone)) / zone;
+            if (v == 0) return;
+            float limit = maxScroll() + getHeight() / scale - seen / scale;
+            float to = Math.max(0, Math.min(limit, scrollY + v * 12 / scale));
+            if (to == scrollY) return;
+            stopFling();
+            scrollY = to;
+            carryFrame();
+        }
+    };
+
+    private void boxFinger(MotionEvent e, int i) {
+        float x = e.getX(i), y = e.getY(i);
+        if (e.getTouchMajor(i) > (boxDragging ? PALM_SIZE : fingerLimit(e.getEventTime()))) {
+            endBoxDrag();
+            return;
+        }
+        if (!boxDragging) {
+            if (Math.hypot(x - boxDownX, y - boxDownY) < (boxWary ? 2 * scrollSlop : scrollSlop)) return;
+            boxDragging = true;
+            removeCallbacks(moveOn);
+            taps.spoil("box");
+            boxLastX = x;
+            boxLastY = y;
+            if (boxOnPage) {
+                grabX = zbox.x - pageX(x);
+                grabY = zbox.y - pageY(y);
+            }
+            return;
+        }
+        if (boxOnPage) {
+            boxLastX = x;
+            boxLastY = y;
+            carryFrame();
+            return;
+        }
+        float mag = mag();
+        zbox.x = Math.max(0, Math.min(PAGE_W - ZoomBox.WIDE, zbox.x - (x - boxLastX) / mag));
+        zbox.y = Math.max(0, Math.min(book.pages.size() * PAGE_H - zbox.tall, zbox.y - (y - boxLastY) / mag));
+        boxLastX = x;
+        boxLastY = y;
+        // The page follows, so that the window stays in sight above the panel.
+        float seen = writeTop() / scale;
+        if (zbox.y < scrollY || zbox.y + zbox.tall > scrollY + seen) {
+            scrollY = Math.max(0, Math.min(maxScroll() + getHeight() / scale - seen, zbox.y - seen * 0.55f));
+        }
+        boxMoved = true;
+        invalidate();
+    }
+
+    private void endBoxDrag() {
+        removeCallbacks(edgeScroll);
+        if (boxDragging) {
+            boxStale = true;
+            invalidate();
+        }
+        boxDragId = -1;
+        boxDragging = false;
+    }
 
     /** The box's window without the stroke still under the pen. */
     private void paintBox(Canvas c, float mag) {
@@ -2005,11 +2233,25 @@ final class InkView extends View {
             boxPicture = Bitmap.createBitmap(getWidth(), tall, Bitmap.Config.ARGB_8888);
             boxStale = true;
         }
-        if (boxStale) {
+        long now = SystemClock.uptimeMillis();
+        if (boxStale || boxMoved && now - paintedAt > 70) {
             paintBox(new Canvas(boxPicture), mag);
             boxStale = false;
+            boxMoved = false;
+            paintedX = zbox.x;
+            paintedY = zbox.y;
+            paintedAt = now;
         }
-        c.drawBitmap(boxPicture, 0, top, null);
+        // While a finger drags the window the kept picture slides with it, and is painted anew now and then.
+        c.save();
+        c.clipRect(0, top, getWidth(), bottom);
+        if (paintedX != zbox.x || paintedY != zbox.y) {
+            boxPaint.setStyle(Paint.Style.FILL);
+            boxPaint.setColor(book.paper);
+            c.drawRect(0, top, getWidth(), bottom, boxPaint);
+        }
+        c.drawBitmap(boxPicture, (paintedX - zbox.x) * mag, top + (paintedY - zbox.y) * mag, null);
+        c.restore();
         if (live != null) {
             c.save();
             c.clipRect(0, top, getWidth(), bottom);

@@ -210,6 +210,25 @@ public final class ShapesTest {
         check(snapped == 0, "a long loop round a word does not become a ring");
     }
 
+    private static void squaring() {
+        check(Math.abs(ShapeEdit.angle(100, 0, 0, 0, 0, 100) - 90) < 1e-6, "the angle between two lines is read off");
+        ShapeEdit lopsided = ShapeEdit.of(shape(Shapes.dense(new float[]{100, 100, 300, 100, 300, 200, 112, 200, 100, 100})));
+        check(lopsided != null && lopsided.kind == ShapeEdit.CORNERS, "a rectangle with a corner out is a four-sided shape");
+        Stroke fixed = lopsided.pull(3, 104, 201);
+        check(lopsided.snapped && about(fixed, 100, 100, 300, 200), "a corner pulled close to square is made square");
+        check(ShapeEdit.of(fixed).kind == ShapeEdit.BOX, "and the shape is a rectangle again");
+        check(ShapeEdit.of(fixed).angleLabels(10).length == 12, "each corner of it has an angle to show");
+        Stroke loose = lopsided.pull(3, 160, 150);
+        check(!lopsided.snapped, "a corner left far from square is not moved");
+        ShapeEdit slanted = ShapeEdit.of(shape(Shapes.dense(new float[]{100, 100, 300, 100, 340, 200, 140, 200, 100, 100})));
+        Stroke own = slanted.pull(2, 300, 203);
+        check(slanted.snapped, "a corner near a right angle to its own sides is drawn to one");
+        float[] c = ShapeEdit.of(own).angleLabels(0);
+        boolean right = false;
+        for (int i = 2; i < c.length; i += 3) if (Math.abs(c[i] - 90) < 0.01) right = true;
+        check(right, "and its angle is exactly 90 degrees");
+    }
+
     private static void adjusting() {
         ShapeEdit circle = ShapeEdit.of(shape(Shapes.ring(300, 300, 100, 100, 0)));
         check(circle != null && circle.kind == ShapeEdit.OVAL, "a circle is known again");
@@ -295,6 +314,7 @@ public final class ShapesTest {
         rough();
         loops();
         adjusting();
+        squaring();
         check(kind(path(100, 100, 500, 112)) == Shapes.LINE, "a straight-ish line");
         Shapes.Fit level = Shapes.fit(path(100, 100, 500, 112));
         check(level.points[1] == level.points[level.points.length - 1], "a nearly level line is made level");

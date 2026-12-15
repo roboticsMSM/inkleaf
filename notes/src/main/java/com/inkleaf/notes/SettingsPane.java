@@ -48,6 +48,7 @@ final class SettingsPane extends ScrollView {
         toggle("Stroke prediction", "Draws slightly ahead of the pen", pen, "prediction", true);
         toggle("Hold still to make a shape", "Pause at the end of a line to straighten it", pen, "holdToShape", false);
         toggle("Scribble to erase", "Scratch over writing to remove it", pen, "scribbleErase", false);
+        toggle("Fade when undoing", "Two and three finger taps fade the change instead of jumping", pen, "fadeUndo", true);
 
         section("Notebooks");
         toggle("Open where I left off", "Otherwise every notebook opens at its first page", library, "reopen", true);
