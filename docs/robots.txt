@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://roboticsmsm.github.io/inkleaf/sitemap.xml
