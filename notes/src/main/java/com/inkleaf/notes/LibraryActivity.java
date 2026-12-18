@@ -871,11 +871,17 @@ public final class LibraryActivity extends Activity {
         menuRow(p, "New notebook", Ui.TEXT, () -> NoteSheet.show(this, (name, book) -> attempt(() -> {
             Library.Item made = library.create(name);
             book.write(made.file);
+            fresh = made;
             if (filter != null) {
                 meta.folder(key(made), filter);
                 meta.save();
             }
             if (shelf == Library.Shelf.PDFS) shelf = Library.Shelf.ALL;
+        }, () -> {
+            // The notebook just made opens at once.
+            Library.Item made = fresh;
+            fresh = null;
+            if (made != null) open(made, add);
         })));
         menuRow(p, "Import a PDF, picture or text", Ui.TEXT, () -> {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -1020,14 +1026,22 @@ public final class LibraryActivity extends Activity {
 
     private interface FileWork { void run() throws IOException; }
 
+    private Library.Item fresh;
+
     private void attempt(FileWork work) {
+        attempt(work, null);
+    }
+
+    private void attempt(FileWork work, Runnable after) {
         try {
             work.run();
         } catch (IOException ex) {
             Log.e(TAG, "file operation failed", ex);
             Toast.makeText(this, "That did not work", Toast.LENGTH_SHORT).show();
+            fresh = null;
         }
         show(shelf);
+        if (after != null) after.run();
     }
 
     private interface Named { void with(String name) throws IOException; }

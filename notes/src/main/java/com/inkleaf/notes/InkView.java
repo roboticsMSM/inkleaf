@@ -2631,22 +2631,9 @@ final class InkView extends View {
      * turn back on itself many times in a small space, which handwriting rarely does.
      */
     private boolean scribbledOut() {
+        // Only a stroke that is nothing but scribble: writing, however rough, is never taken for one.
+        if (!Scribble.pure(live)) return false;
         float[] b = live.bounds();
-        float wide = b[2] - b[0], high = b[3] - b[1];
-        if (wide < 40 && high < 40) return false;
-        boolean across = wide >= high;
-        int turns = 0, way = 0;
-        float last = across ? live.x(0) : live.y(0), length = 0;
-        for (int i = 1; i < live.size(); i++) {
-            length += (float) Math.hypot(live.x(i) - live.x(i - 1), live.y(i) - live.y(i - 1));
-            float v = across ? live.x(i) : live.y(i);
-            if (Math.abs(v - last) < 6) continue;
-            int now = v > last ? 1 : -1;
-            if (way != 0 && now != way) turns++;
-            way = now;
-            last = v;
-        }
-        if (turns < 6 || length < 3.2f * Math.hypot(wide, high)) return false;
         List<Stroke> gone = new ArrayList<>();
         for (Stroke s : history.strokes) {
             if (s.boxed()) continue;

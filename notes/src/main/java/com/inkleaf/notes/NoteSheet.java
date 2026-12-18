@@ -140,7 +140,7 @@ final class NoteSheet {
         buttons.addView(Dialogs.button(a, "Create", Ui.BLUE, () -> {
             String typed = name.getText().toString().trim();
             p.close();
-            Book book = Book.blank(Book.BEFORE);
+            Book book = Book.blank(1);
             book.template = template[0];
             book.paper = paper[0];
             book.cover = cover[0];
